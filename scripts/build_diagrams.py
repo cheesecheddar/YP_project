@@ -35,6 +35,15 @@ class Canvas:
     def circle(self,x,y,r,end=False):
         self.d.ellipse((x-r,y-r,x+r,y+r),outline='black',fill='white',width=6 if end else 3)
         self.svg.append(f'<circle cx="{x}" cy="{y}" r="{r}" fill="white" stroke="black" stroke-width="{6 if end else 3}"/>')
+    def gear(self,x,y):
+        pts=[]
+        for i in range(32):
+            angle=2*math.pi*i/32;radius=11 if i%4 in (0,1) else 8
+            pts.append((x+radius*math.cos(angle),y+radius*math.sin(angle)))
+        self.d.polygon(pts,fill='white',outline='black',width=2)
+        self.d.ellipse((x-3,y-3,x+3,y+3),fill='white',outline='black',width=2)
+        self.svg.append('<polygon points="'+' '.join(f'{a},{b}' for a,b in pts)+'" fill="white" stroke="black" stroke-width="2"/>')
+        self.svg.append(f'<circle cx="{x}" cy="{y}" r="3" fill="white" stroke="black" stroke-width="2"/>')
     def diamond(self,x,y,text='×'):
         pts=[(x,y-35),(x+35,y),(x,y+35),(x-35,y)]
         self.d.polygon(pts,fill='white',outline='black',width=3)
@@ -50,15 +59,17 @@ def bpmn(name,proposed=False):
         c.rect(x+5,5,w-10,1290,width=2);c.text(x+w/2,42,title,27);c.line([(x+5,80),(x+w-5,80)],width=2)
     nodes={};flows=[]
     def event(id,x,y,label,end=False):
-        c.circle(x,y,25,end);c.text(x,y+52,label,22);nodes[id]=('endEvent' if end else 'startEvent',label,(x-25,y-25,50,50))
+        c.circle(x,y,25,end);c.text(x if end else x+220,y+52 if end else y,label,24);nodes[id]=('endEvent' if end else 'startEvent',label,(x-25,y-25,50,50))
     def task(id,x,y,label,service=False):
-        c.rect(x-155,y-48,310,96,fill='#f4f4f4');c.text(x,y,label,24);nodes[id]=('serviceTask' if service else 'task',label.replace('\n',' '),(x-155,y-48,310,96))
-        if service:c.text(x-131,y-29,'⚙' if False else 'S',17)
+        c.rect(x-220,y-48,440,96,fill='#f4f4f4');c.text(x,y,label,27);nodes[id]=('serviceTask' if service else 'task',label.replace('\n',' '),(x-220,y-48,440,96))
+        if service:c.gear(x-200,y-29)
     def gate(id,x,y,label):
-        c.diamond(x,y);c.text(x+145,y,label,21);nodes[id]=('exclusiveGateway',label,(x-35,y-35,70,70))
+        c.diamond(x,y);c.text(x-185,y,'Есть\nотклонение?',24);nodes[id]=('exclusiveGateway',label,(x-35,y-35,70,70))
     def flow(a,b,pts,label=''):
         c.line(pts,arrow=True);flows.append((a,b,label,pts))
-        if label:c.text(pts[0][0]+65,(pts[0][1]+pts[1][1])/2,label,22)
+        if label:
+            if pts[0][1]==pts[1][1]:c.text((pts[0][0]+pts[1][0])/2,pts[0][1]-30,label,24)
+            else:c.text(pts[0][0]+65,(pts[0][1]+pts[1][1])/2,label,24)
     event('start',360,135,'Поступили данные' if proposed else 'Начало проверки')
     task('collect',360,280,'Проверить и нормализовать\nснимок событий' if proposed else 'Открыть журналы\nи проверить серверы',proposed)
     task('analyze',360,435,'Объединить интервалы\nи рассчитать доступность' if proposed else 'Сопоставить записи\nи вычислить простой',proposed)
@@ -67,15 +78,15 @@ def bpmn(name,proposed=False):
     event('end',360,1190,'Отчёт готов',True)
     task('register',1135,590,'Проверить обоснование\nи подтвердить приоритет' if proposed else 'Получить сообщение\nи уточнить инцидент')
     task('repair',1135,780,'Диагностировать\nи устранить причину')
-    task('verify',1135,1010,'Подтвердить восстановление\nи дополнить журнал')
+    task('verify',1135,1010,'Проверить восстановление\nи дополнить журнал')
     flow('start','collect',[(360,160),(360,232)])
     flow('collect','analyze',[(360,328),(360,387)])
     flow('analyze','decision',[(360,483),(360,555)])
     flow('decision','report',[(360,625),(360,962)],'Нет')
-    flow('decision','register',[(395,590),(980,590)],'Да')
+    flow('decision','register',[(395,590),(915,590)],'Да')
     flow('register','repair',[(1135,638),(1135,732)])
     flow('repair','verify',[(1135,828),(1135,962)])
-    flow('verify','report',[(980,1010),(515,1010)])
+    flow('verify','report',[(915,1010),(580,1010)])
     flow('report','end',[(360,1058),(360,1165)])
     c.save(name)
     ns='http://www.omg.org/spec/BPMN/20100524/MODEL';di='http://www.omg.org/spec/BPMN/20100524/DI';dc='http://www.omg.org/spec/DD/20100524/DC';ddi='http://www.omg.org/spec/DD/20100524/DI'
@@ -117,11 +128,11 @@ def dfd():
     c=Canvas(1500,1100)
     for x,y,w,h,label in [(40,70,450,130,'Источник учебных событий\nJSON снимок'),(1010,70,450,130,'Администратор\nпроверяет вывод'),(520,400,460,180,'1 Анализ состояния\nи доступности'),(50,800,430,150,'D1 Реестр и интервалы\nSQLite'),(1010,800,450,150,'D2 Отчёты\nJSON и HTML')]:
         c.rect(x,y,w,h,fill='#f5f5f5' if x==520 else 'white');c.text(x+w/2,y+h/2,label,29)
-    c.line([(265,200),(265,340),(750,340),(750,400)],arrow=True);c.text(365,300,'события, SLO, ресурсы',24)
-    c.line([(1235,200),(1235,335),(980,335),(980,435)],arrow=True);c.text(1225,285,'правила и окна работ',24)
+    c.line([(265,200),(265,340),(750,340),(750,400)],arrow=True);c.text(550,275,'события, SLO, ресурсы',24)
+    c.line([(1235,200),(1235,335),(980,335),(980,435)],arrow=True);c.text(1050,275,'правила и окна работ',24)
     c.line([(600,580),(600,690),(265,690),(265,800)],arrow=True);c.text(365,650,'согласованный снимок',24)
     c.line([(900,580),(900,690),(1235,690),(1235,800)],arrow=True);c.text(1130,650,'оценки и обоснования',24)
-    c.line([(1460,870),(1480,870),(1480,135),(1460,135)],arrow=True);c.text(1240,1035,'Администратор читает отчёт и принимает решение',24)
+    c.line([(1460,870),(1480,870),(1480,135),(1460,135)],arrow=True);c.text(750,1035,'Администратор читает отчёт и принимает решение',24)
     c.save('dfd')
 
 

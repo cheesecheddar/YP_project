@@ -1,3 +1,4 @@
+name: fleet-monitor
 services:
   analyzer:
     build: .

@@ -3,3 +3,5 @@ __pycache__/
 *.sqlite3
 *.sqlite3-journal
 .venv/
+repository.bundle
+Практика_вариант_5.zip
