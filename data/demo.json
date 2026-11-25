@@ -1,0 +1,30 @@
+{
+  "window": {"start": "2026-09-01T00:00:00Z", "end": "2026-10-01T00:00:00Z"},
+  "servers": [
+    {"id":"app-01","name":"Сервер приложений","zone":"учебная зона A"},
+    {"id":"db-01","name":"Сервер данных","zone":"учебная зона A"},
+    {"id":"backup-01","name":"Резервный сервер","zone":"учебная зона B"}
+  ],
+  "checks": [
+    {"id":"api","server_id":"app-01","name":"Прикладной API","criticality":1,"slo":99.9,
+      "outages":[
+        {"start":"2026-09-05T10:00:00Z","end":"2026-09-05T10:40:00Z"},
+        {"start":"2026-09-05T10:20:00Z","end":"2026-09-05T11:00:00Z"},
+        {"start":"2026-09-12T02:00:00Z","end":"2026-09-12T03:30:00Z"}
+      ],
+      "maintenance":[{"start":"2026-09-12T02:00:00Z","end":"2026-09-12T03:00:00Z"}],
+      "unknown":[],
+      "observations":[{"at":"2026-09-30T23:59:00Z","status":"up","cpu_pct":92,"memory_pct":76}]
+    },
+    {"id":"database","server_id":"db-01","name":"Соединение с БД","criticality":1,"slo":99.9,
+      "outages":[{"start":"2026-09-14T10:00:00Z","end":"2026-09-14T10:20:00Z"}],
+      "maintenance":[],"unknown":[],
+      "observations":[{"at":"2026-09-30T23:59:00Z","status":"up","cpu_pct":35,"memory_pct":64}]
+    },
+    {"id":"backup","server_id":"backup-01","name":"Служба резервирования","criticality":2,"slo":99.5,
+      "outages":[],"maintenance":[],
+      "unknown":[{"start":"2026-09-20T00:00:00Z","end":"2026-09-20T03:00:00Z"}],
+      "observations":[{"at":"2026-09-30T22:00:00Z","status":"up","cpu_pct":15,"memory_pct":30}]
+    }
+  ]
+}
