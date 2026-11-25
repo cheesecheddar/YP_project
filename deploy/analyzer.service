@@ -1,0 +1,14 @@
+[Unit]
+Description=Server fleet availability analyzer
+After=local-fs.target
+[Service]
+Type=oneshot
+User=monitor
+Group=monitor
+WorkingDirectory=/opt/fleet-monitor
+ExecStart=/usr/bin/python3 -m monitoring --input data/demo.json --output /var/lib/fleet-monitor/report.json --html /var/lib/fleet-monitor/dashboard.html --db /var/lib/fleet-monitor/monitoring.sqlite3
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/fleet-monitor

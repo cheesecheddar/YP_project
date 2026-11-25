@@ -1,0 +1,10 @@
+groups:
+  - name: fleet
+    rules:
+      - alert: ExporterUnavailable
+        expr: up{job="node"} == 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Нет связи с exporter; проверить узел и канал наблюдения'
