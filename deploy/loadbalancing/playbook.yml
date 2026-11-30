@@ -1,0 +1,17 @@
+---
+- name: Generate the configuration for the local Nginx practice stand
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    ansible_remote_tmp: /tmp/ansible-remote
+    ansible_python_interpreter: "{{ ansible_playbook_python }}"
+    fleet_backends: [api1, api2]
+    fleet_listen_port: 8080
+    output_path: /out/nginx.ansible.conf
+  tasks:
+    - name: Render the configuration reproducibly from a template
+      ansible.builtin.template:
+        src: nginx.conf.j2
+        dest: "{{ output_path }}"
+        mode: "0644"

@@ -1,0 +1,9 @@
+FROM python:3.12-slim
+RUN pip install --no-cache-dir 'ansible-core>=2.19,<2.20'
+ENV ANSIBLE_NOCOLOR=1 \
+    ANSIBLE_LOCAL_TEMP=/tmp/ansible \
+    PYTHONDONTWRITEBYTECODE=1 \
+    HOME=/tmp \
+    USER=practice \
+    LOGNAME=practice
+WORKDIR /work

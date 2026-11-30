@@ -1,0 +1,4 @@
+Actual local HTTP smoke test on macOS; Docker/Nginx were not used.
+GET /healthz -> HTTP 200, X-Instance-ID=local-http-check
+GET /api/report -> HTTP 200, X-Instance-ID=local-http-check
+GET / -> HTTP 200, X-Instance-ID=local-http-check

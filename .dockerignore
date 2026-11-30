@@ -1,0 +1,13 @@
+.git
+.venv
+__pycache__
+**/__pycache__
+*.pyc
+*.docx
+*.zip
+*.bundle
+.DS_Store
+results
+evidence
+assets
+diagrams

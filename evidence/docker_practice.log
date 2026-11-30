@@ -1,0 +1,344 @@
+Actual Docker practice run: 2026-11-30T13:00:40.417047+00:00
+$ docker version
+Client:
+ Version:           29.4.0
+ API version:       1.54
+ Go version:        go1.26.1
+ Git commit:        9d7ad9f
+ Built:             Tue Apr  7 08:34:32 2026
+ OS/Arch:           darwin/arm64
+ Context:           desktop-linux
+
+Server: Docker Desktop 4.70.0 (224270)
+ Engine:
+  Version:          29.4.0
+  API version:      1.54 (minimum version 1.40)
+  Go version:       go1.26.1
+  Git commit:       daa0cb7
+  Built:            Tue Apr  7 08:36:25 2026
+  OS/Arch:          linux/arm64
+  Experimental:     false
+ containerd:
+  Version:          v2.2.1
+  GitCommit:        dea7da592f5d1d2b7755e3a161be07f43fad8f75
+ runc:
+  Version:          1.3.4
+  GitCommit:        v1.3.4-0-gd6d73eb8
+ docker-init:
+  Version:          0.19.0
+  GitCommit:        de40ad0
+exit_code=0
+$ docker compose -f compose.yaml config --quiet
+exit_code=0
+$ docker compose -f compose.lb.yaml config --quiet
+exit_code=0
+$ /Library/Developer/CommandLineTools/usr/bin/python3 -m unittest discover -s tests -v
+api: P2, A=99.79138%, D=90.00 мин
+backup: P2, A=неопределённость, D=0.00 мин
+database: P3, A=99.95370%, D=20.00 мин
+test_cli_files (test_monitoring.MonitoringTests) ... ok
+test_clip_both_boundaries (test_monitoring.MonitoringTests) ... ok
+test_dashboard_escaping (test_monitoring.MonitoringTests) ... ok
+test_duplicate_and_overlapping_outages (test_monitoring.MonitoringTests) ... ok
+test_duplicate_maintenance (test_monitoring.MonitoringTests) ... ok
+test_full_maintenance (test_monitoring.MonitoringTests) ... ok
+test_invalid_inputs (test_monitoring.MonitoringTests) ... ok
+test_no_outages (test_monitoring.MonitoringTests) ... ok
+test_open_interval (test_monitoring.MonitoringTests) ... ok
+test_priority_critical_down (test_monitoring.MonitoringTests) ... ok
+test_reference_calculation (test_monitoring.MonitoringTests) ... ok
+test_stale_measurement (test_monitoring.MonitoringTests) ... ok
+test_storage_idempotent_and_fk (test_monitoring.MonitoringTests) ... ok
+test_timezone_equivalence (test_monitoring.MonitoringTests) ... ok
+test_unknown_down_overlap (test_monitoring.MonitoringTests) ... ok
+test_unknown_is_not_uptime (test_monitoring.MonitoringTests) ... ok
+test_api_preserves_calculation_and_identifies_replica (test_web.WebTests) ... ok
+test_dashboard_contains_real_results (test_web.WebTests) ... ok
+test_head_has_correct_length_without_body (test_web.WebTests) ... ok
+test_health_is_json_and_not_cached (test_web.WebTests) ... ok
+test_other_paths_do_not_expose_files (test_web.WebTests) ... ok
+test_startup_saves_a_snapshot_in_an_isolated_directory (test_web.WebTests) ... ok
+
+----------------------------------------------------------------------
+Ran 22 tests in 0.029s
+
+OK
+exit_code=0
+$ docker compose -f compose.yaml build analyzer
+#1 [internal] load local bake definitions
+#1 reading from stdin 590B done
+#1 DONE 0.0s
+
+#2 [internal] load build definition from Dockerfile
+#2 transferring dockerfile: 303B done
+#2 DONE 0.0s
+
+#3 [internal] load metadata for docker.io/library/python:3.12-slim
+#3 DONE 1.2s
+
+#4 [internal] load .dockerignore
+#4 transferring context: 149B done
+#4 DONE 0.0s
+
+#5 [1/5] FROM docker.io/library/python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+#5 resolve docker.io/library/python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 0.0s done
+#5 DONE 0.0s
+
+#6 [internal] load build context
+#6 transferring context: 330B done
+#6 DONE 0.0s
+
+#7 [2/5] WORKDIR /app
+#7 CACHED
+
+#8 [3/5] COPY monitoring/ monitoring/
+#8 CACHED
+
+#9 [4/5] COPY data/ data/
+#9 CACHED
+
+#10 [5/5] RUN useradd --uid 10001 --create-home monitor && mkdir /app/results && chown monitor:monitor /app/results
+#10 CACHED
+
+#11 exporting to image
+#11 exporting layers done
+#11 exporting manifest sha256:c04b16b4229ad822082ecdd9d13e38d8acdcc40b9daeda80b6b308eaacbe60c4 done
+#11 exporting config sha256:c02cbb2b707def62cd68af468082329005bed595da505c00295955df820e1278 done
+#11 exporting attestation manifest sha256:c9d38237cd97e7b664fc1fc35935d37bc3d6825df05c2d66ec76f811205bb336 done
+#11 exporting manifest list sha256:95acd5de20d63a4e43e9bbf630cdcebc7fd1af4bf28728c68aa602dd460849da done
+#11 naming to docker.io/library/fleet-monitor:practice done
+#11 unpacking to docker.io/library/fleet-monitor:practice done
+#11 DONE 0.0s
+
+#12 resolving provenance for metadata file
+#12 DONE 0.0s
+ Image fleet-monitor:practice Building 
+ Image fleet-monitor:practice Built
+exit_code=0
+$ docker compose -f compose.yaml run --rm -T --no-deps analyzer
+api: P2, A=99.79138%, D=90.00 мин
+backup: P2, A=неопределённость, D=0.00 мин
+database: P3, A=99.95370%, D=20.00 мин
+ Container fleet-monitor-analyzer-run-40616d9ff3b4 Creating 
+ Container fleet-monitor-analyzer-run-40616d9ff3b4 Created
+exit_code=0
+$ docker compose -f compose.yaml run --rm -T --no-deps analyzer cat /app/results/report.json
+{
+  "window": {
+    "start": "2026-09-01T00:00:00Z",
+    "end": "2026-10-01T00:00:00Z"
+  },
+  "time_basis": "UTC",
+  "results": [
+    {
+      "check_id": "api",
+      "server_id": "app-01",
+      "name": "Прикладной API",
+      "slo_pct": 99.9,
+      "period_minutes": 43200.0,
+      "maintenance_minutes": 60.0,
+      "effective_minutes": 43140.0,
+      "raw_downtime_minutes": 150.0,
+      "downtime_minutes": 90.0,
+      "unknown_minutes": 0.0,
+      "availability_pct": 99.7913769123783,
+      "availability_lower_pct": 99.7913769123783,
+      "availability_upper_pct": 99.7913769123783,
+      "budget_minutes": 43.13999999999525,
+      "excess_minutes": 46.86000000000475,
+      "state": "up",
+      "priority": "P2",
+      "reasons": [
+        "Нижняя оценка доступности ниже SLO",
+        "Загрузка CPU или памяти достигла 90 %"
+      ]
+    },
+    {
+      "check_id": "backup",
+      "server_id": "backup-01",
+      "name": "Служба резервирования",
+      "slo_pct": 99.5,
+      "period_minutes": 43200.0,
+      "maintenance_minutes": 0.0,
+      "effective_minutes": 43200.0,
+      "raw_downtime_minutes": 0.0,
+      "downtime_minutes": 0.0,
+      "unknown_minutes": 180.0,
+      "availability_pct": null,
+      "availability_lower_pct": 99.58333333333333,
+      "availability_upper_pct": 100.0,
+      "budget_minutes": 216.00000000000017,
+      "excess_minutes": 0.0,
+      "state": "unknown",
+      "priority": "P2",
+      "reasons": [
+        "Нет свежего подтверждения состояния"
+      ]
+    },
+    {
+      "check_id": "database",
+      "server_id": "db-01",
+      "name": "Соединение с БД",
+      "slo_pct": 99.9,
+      "period_minutes": 43200.0,
+      "maintenance_minutes": 0.0,
+      "effective_minutes": 43200.0,
+      "raw_downtime_minutes": 20.0,
+      "downtime_minutes": 20.0,
+      "unknown_minutes": 0.0,
+      "availability_pct": 99.95370370370371,
+      "availability_lower_pct": 99.95370370370371,
+      "availability_upper_pct": 99.95370370370371,
+      "budget_minutes": 43.19999999999524,
+      "excess_minutes": 0.0,
+      "state": "up",
+      "priority": "P3",
+      "reasons": [
+        "Свежая проверка успешна, нарушений не выявлено"
+      ]
+    }
+  ]
+}
+ Container fleet-monitor-analyzer-run-6ac172fe23d6 Creating 
+ Container fleet-monitor-analyzer-run-6ac172fe23d6 Created
+exit_code=0
+$ docker compose -f compose.yaml run --rm -T --no-deps analyzer python -c 'import json,os,platform; print(json.dumps(dict(os=platform.system(),architecture=platform.machine(),uid=os.getuid(),python=platform.python_version())))'
+{"os": "Linux", "architecture": "aarch64", "uid": 10001, "python": "3.12.16"}
+ Container fleet-monitor-analyzer-run-9aec05f990da Creating 
+ Container fleet-monitor-analyzer-run-9aec05f990da Created
+exit_code=0
+$ docker build -f deploy/loadbalancing/Dockerfile.ansible -t fleet-monitor-ansible:practice .
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile.ansible
+#1 transferring dockerfile: 292B done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/python:3.12-slim
+#2 DONE 0.3s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 149B done
+#3 DONE 0.0s
+
+#4 [1/3] FROM docker.io/library/python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+#4 resolve docker.io/library/python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 done
+#4 DONE 0.0s
+
+#5 [2/3] RUN pip install --no-cache-dir 'ansible-core>=2.19,<2.20'
+#5 CACHED
+
+#6 [3/3] WORKDIR /work
+#6 CACHED
+
+#7 exporting to image
+#7 exporting layers done
+#7 exporting manifest sha256:e142a11ef1c77cc567bb04b6f213f90e8117d2dd7c2c3d0e47cd841e0567cf08 done
+#7 exporting config sha256:7994471f13aab7cb5796afd1e9901f1d7b9023b755f92c6a7e04c726ea4ab696 done
+#7 exporting attestation manifest sha256:bcf18f4057439cbffc8d18f7da9f5f7c0f004cf385978f135e3b0f1e7c5ef455 done
+#7 exporting manifest list sha256:a7d011bbbfef6984f1f03eb7a780eb51cf0b8b0d83b023ec40fc43a463633b41 done
+#7 naming to docker.io/library/fleet-monitor-ansible:practice done
+#7 unpacking to docker.io/library/fleet-monitor-ansible:practice done
+#7 DONE 0.0s
+exit_code=0
+$ docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges:true --user 501:20 --tmpfs /tmp:mode=1777 --mount 'type=bind,source=/Users/cheese_makso/Documents/mirea/5сем/УП/YP_project/deploy,target=/work/deploy,readonly' --mount 'type=bind,source=/Users/cheese_makso/Documents/mirea/5сем/УП/YP_project/evidence,target=/out' fleet-monitor-ansible:practice ansible-playbook -i localhost, /work/deploy/loadbalancing/playbook.yml
+
+PLAY [Generate the configuration for the local Nginx practice stand] ***********
+
+TASK [Render the configuration reproducibly from a template] *******************
+ok: [localhost]
+
+PLAY RECAP *********************************************************************
+localhost                  : ok=1    changed=0    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+exit_code=0
+$ docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges:true --user 501:20 --tmpfs /tmp:mode=1777 --mount 'type=bind,source=/Users/cheese_makso/Documents/mirea/5сем/УП/YP_project/deploy,target=/work/deploy,readonly' --mount 'type=bind,source=/Users/cheese_makso/Documents/mirea/5сем/УП/YP_project/evidence,target=/out' fleet-monitor-ansible:practice ansible-playbook -i localhost, /work/deploy/loadbalancing/playbook.yml
+
+PLAY [Generate the configuration for the local Nginx practice stand] ***********
+
+TASK [Render the configuration reproducibly from a template] *******************
+ok: [localhost]
+
+PLAY RECAP *********************************************************************
+localhost                  : ok=1    changed=0    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+exit_code=0
+$ docker compose -f compose.lb.yaml up -d --wait --wait-timeout 90
+ Network fleet-monitor-lb_frontend Creating 
+ Network fleet-monitor-lb_frontend Created 
+ Container fleet-monitor-lb-api2-1 Recreate 
+ Container fleet-monitor-lb-api1-1 Recreate 
+ Container fleet-monitor-lb-api1-1 Recreated 
+ Container fleet-monitor-lb-api2-1 Recreated 
+ Container fleet-monitor-lb-balancer-1 Recreate 
+ Container fleet-monitor-lb-balancer-1 Recreated 
+ Container fleet-monitor-lb-api2-1 Starting 
+ Container fleet-monitor-lb-api1-1 Starting 
+ Container fleet-monitor-lb-api2-1 Started 
+ Container fleet-monitor-lb-api1-1 Started 
+ Container fleet-monitor-lb-api2-1 Waiting 
+ Container fleet-monitor-lb-api1-1 Waiting 
+ Container fleet-monitor-lb-api1-1 Healthy 
+ Container fleet-monitor-lb-api2-1 Healthy 
+ Container fleet-monitor-lb-balancer-1 Starting 
+ Container fleet-monitor-lb-balancer-1 Started 
+ Container fleet-monitor-lb-api1-1 Waiting 
+ Container fleet-monitor-lb-api2-1 Waiting 
+ Container fleet-monitor-lb-balancer-1 Waiting 
+ Container fleet-monitor-lb-api2-1 Healthy 
+ Container fleet-monitor-lb-api1-1 Healthy 
+ Container fleet-monitor-lb-balancer-1 Healthy
+exit_code=0
+$ docker compose -f compose.lb.yaml exec -T balancer nginx -t
+nginx: the configuration file /etc/nginx/nginx.conf syntax is ok
+nginx: configuration file /etc/nginx/nginx.conf test is successful
+exit_code=0
+$ docker compose -f compose.lb.yaml ps
+NAME                          IMAGE                    COMMAND                  SERVICE    CREATED         STATUS                   PORTS
+fleet-monitor-lb-api1-1       fleet-monitor:practice   "python -m monitorin…"   api1       8 seconds ago   Up 6 seconds (healthy)   
+fleet-monitor-lb-api2-1       fleet-monitor:practice   "python -m monitorin…"   api2       8 seconds ago   Up 6 seconds (healthy)   
+fleet-monitor-lb-balancer-1   nginx:1.28-alpine        "nginx -g 'daemon of…"   balancer   7 seconds ago   Up Less than a second    127.0.0.1:8088->8080/tcp
+exit_code=0
+
+HTTP phase=both_available requests=6
+request=01 status=200 instance=api2 upstream=172.18.0.2:8000
+request=02 status=200 instance=api1 upstream=172.18.0.3:8000
+request=03 status=200 instance=api2 upstream=172.18.0.2:8000
+request=04 status=200 instance=api1 upstream=172.18.0.3:8000
+request=05 status=200 instance=api2 upstream=172.18.0.2:8000
+request=06 status=200 instance=api1 upstream=172.18.0.3:8000
+counts={"api1": 3, "api2": 3}
+$ docker compose -f compose.lb.yaml stop api1
+ Container fleet-monitor-lb-api1-1 Stopping 
+ Container fleet-monitor-lb-api1-1 Stopped
+exit_code=0
+
+HTTP phase=api1_stopped requests=6
+request=01 status=200 instance=api2 upstream=172.18.0.2:8000
+request=02 status=200 instance=api2 upstream=172.18.0.3:8000, 172.18.0.2:8000
+request=03 status=200 instance=api2 upstream=172.18.0.2:8000
+request=04 status=200 instance=api2 upstream=172.18.0.2:8000
+request=05 status=200 instance=api2 upstream=172.18.0.2:8000
+request=06 status=200 instance=api2 upstream=172.18.0.2:8000
+counts={"api2": 6}
+$ docker compose -f compose.lb.yaml start api1
+ Container fleet-monitor-lb-api1-1 Starting 
+ Container fleet-monitor-lb-api1-1 Started
+exit_code=0
+recovery status=200 instance=api2
+recovery status=200 instance=api2
+recovery status=200 instance=api2
+recovery status=200 instance=api2
+recovery status=200 instance=api2
+recovery status=200 instance=api2
+recovery status=200 instance=api2
+recovery status=200 instance=api2
+recovery status=200 instance=api2
+recovery status=200 instance=api1
+$ docker image inspect fleet-monitor:practice nginx:1.28-alpine fleet-monitor-ansible:practice --format '{{json .RepoTags}} id={{.Id}} digests={{json .RepoDigests}}'
+["fleet-monitor:practice"] id=sha256:95acd5de20d63a4e43e9bbf630cdcebc7fd1af4bf28728c68aa602dd460849da digests=["fleet-monitor@sha256:95acd5de20d63a4e43e9bbf630cdcebc7fd1af4bf28728c68aa602dd460849da"]
+["nginx:1.28-alpine"] id=sha256:a8b39bd9cf0f83869a2162827a0caf6137ddf759d50a171451b335cecc87d236 digests=["nginx@sha256:a8b39bd9cf0f83869a2162827a0caf6137ddf759d50a171451b335cecc87d236"]
+["fleet-monitor-ansible:practice"] id=sha256:a7d011bbbfef6984f1f03eb7a780eb51cf0b8b0d83b023ec40fc43a463633b41 digests=["fleet-monitor-ansible@sha256:a7d011bbbfef6984f1f03eb7a780eb51cf0b8b0d83b023ec40fc43a463633b41"]
+exit_code=0
+
+RESULT: PASS — Docker, Ansible, round-robin, failover and recovery checked.
+Dashboard: http://127.0.0.1:8088
+The practice stand is left running. Stop it with: docker compose -f compose.lb.yaml down

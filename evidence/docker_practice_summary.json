@@ -1,0 +1,98 @@
+{
+  "started_at": "2026-11-30T13:00:40.417047+00:00",
+  "passed": true,
+  "checks": {
+    "docker_analyzer": true,
+    "ansible_template_and_idempotence": true,
+    "round_robin": true,
+    "failover": true,
+    "recovery": true,
+    "dashboard": true
+  },
+  "phases": {
+    "both_available": {
+      "requests": [
+        {
+          "status": 200,
+          "instance": "api2",
+          "upstream": "172.18.0.2:8000"
+        },
+        {
+          "status": 200,
+          "instance": "api1",
+          "upstream": "172.18.0.3:8000"
+        },
+        {
+          "status": 200,
+          "instance": "api2",
+          "upstream": "172.18.0.2:8000"
+        },
+        {
+          "status": 200,
+          "instance": "api1",
+          "upstream": "172.18.0.3:8000"
+        },
+        {
+          "status": 200,
+          "instance": "api2",
+          "upstream": "172.18.0.2:8000"
+        },
+        {
+          "status": 200,
+          "instance": "api1",
+          "upstream": "172.18.0.3:8000"
+        }
+      ],
+      "counts": {
+        "api1": 3,
+        "api2": 3
+      }
+    },
+    "api1_stopped": {
+      "requests": [
+        {
+          "status": 200,
+          "instance": "api2",
+          "upstream": "172.18.0.2:8000"
+        },
+        {
+          "status": 200,
+          "instance": "api2",
+          "upstream": "172.18.0.3:8000, 172.18.0.2:8000"
+        },
+        {
+          "status": 200,
+          "instance": "api2",
+          "upstream": "172.18.0.2:8000"
+        },
+        {
+          "status": 200,
+          "instance": "api2",
+          "upstream": "172.18.0.2:8000"
+        },
+        {
+          "status": 200,
+          "instance": "api2",
+          "upstream": "172.18.0.2:8000"
+        },
+        {
+          "status": 200,
+          "instance": "api2",
+          "upstream": "172.18.0.2:8000"
+        }
+      ],
+      "counts": {
+        "api2": 6
+      }
+    }
+  },
+  "unit_tests": 22,
+  "container_environment": {
+    "os": "Linux",
+    "architecture": "aarch64",
+    "uid": 10001,
+    "python": "3.12.16"
+  },
+  "url": "http://127.0.0.1:8088",
+  "finished_at": "2026-11-30T13:01:02.427801+00:00"
+}
