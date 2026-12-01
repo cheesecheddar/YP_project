@@ -1,0 +1,22 @@
+name: fleet-monitor
+services:
+  analyzer:
+    build:
+      context: /Users/cheese_makso/Documents/mirea/5сем/УП/уп_проект
+      dockerfile: Dockerfile
+    cap_drop:
+      - ALL
+    network_mode: none
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
+    volumes:
+      - type: volume
+        source: reports
+        target: /app/results
+        volume: {}
+volumes:
+  reports:
+    name: fleet-monitor_reports

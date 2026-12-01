@@ -1,0 +1,76 @@
+{
+  "window": {
+    "start": "2026-09-01T00:00:00Z",
+    "end": "2026-10-01T00:00:00Z"
+  },
+  "time_basis": "UTC",
+  "results": [
+    {
+      "check_id": "api",
+      "server_id": "app-01",
+      "name": "Прикладной API",
+      "slo_pct": 99.9,
+      "period_minutes": 43200.0,
+      "maintenance_minutes": 60.0,
+      "effective_minutes": 43140.0,
+      "raw_downtime_minutes": 150.0,
+      "downtime_minutes": 90.0,
+      "unknown_minutes": 0.0,
+      "availability_pct": 99.7913769123783,
+      "availability_lower_pct": 99.7913769123783,
+      "availability_upper_pct": 99.7913769123783,
+      "budget_minutes": 43.13999999999525,
+      "excess_minutes": 46.86000000000475,
+      "state": "up",
+      "priority": "P2",
+      "reasons": [
+        "Нижняя оценка доступности ниже SLO",
+        "Загрузка CPU или памяти достигла 90 %"
+      ]
+    },
+    {
+      "check_id": "backup",
+      "server_id": "backup-01",
+      "name": "Служба резервирования",
+      "slo_pct": 99.5,
+      "period_minutes": 43200.0,
+      "maintenance_minutes": 0.0,
+      "effective_minutes": 43200.0,
+      "raw_downtime_minutes": 0.0,
+      "downtime_minutes": 0.0,
+      "unknown_minutes": 180.0,
+      "availability_pct": null,
+      "availability_lower_pct": 99.58333333333333,
+      "availability_upper_pct": 100.0,
+      "budget_minutes": 216.00000000000017,
+      "excess_minutes": 0.0,
+      "state": "unknown",
+      "priority": "P2",
+      "reasons": [
+        "Нет свежего подтверждения состояния"
+      ]
+    },
+    {
+      "check_id": "database",
+      "server_id": "db-01",
+      "name": "Соединение с БД",
+      "slo_pct": 99.9,
+      "period_minutes": 43200.0,
+      "maintenance_minutes": 0.0,
+      "effective_minutes": 43200.0,
+      "raw_downtime_minutes": 20.0,
+      "downtime_minutes": 20.0,
+      "unknown_minutes": 0.0,
+      "availability_pct": 99.95370370370371,
+      "availability_lower_pct": 99.95370370370371,
+      "availability_upper_pct": 99.95370370370371,
+      "budget_minutes": 43.19999999999524,
+      "excess_minutes": 0.0,
+      "state": "up",
+      "priority": "P3",
+      "reasons": [
+        "Свежая проверка успешна, нарушений не выявлено"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,200 @@
+{
+  "pages": 45,
+  "title_pages": [
+    true,
+    true,
+    true,
+    true,
+    true
+  ],
+  "title_xml_unchanged": true,
+  "footer_pages": {
+    "6": true,
+    "7": true,
+    "8": true,
+    "9": true,
+    "10": true,
+    "11": true,
+    "12": true,
+    "13": true,
+    "14": true,
+    "15": true,
+    "16": true,
+    "17": true,
+    "18": true,
+    "19": true,
+    "20": true,
+    "21": true,
+    "22": true,
+    "23": true,
+    "24": true,
+    "25": true,
+    "26": true,
+    "27": true,
+    "28": true,
+    "29": true,
+    "30": true,
+    "31": true,
+    "32": true,
+    "33": true,
+    "34": true,
+    "35": true,
+    "36": true,
+    "37": true,
+    "38": true,
+    "39": true,
+    "40": true,
+    "41": true,
+    "42": true,
+    "43": true,
+    "44": true,
+    "45": true
+  },
+  "toc": {
+    "ВВЕДЕНИЕ": {
+      "cached": 10,
+      "actual": 10,
+      "matches": true
+    },
+    "1 ИССЛЕДОВАТЕЛЬСКИЙ ЭТАП": {
+      "cached": 11,
+      "actual": 11,
+      "matches": true
+    },
+    "1.1 Предметная область и постановка задачи": {
+      "cached": 11,
+      "actual": 11,
+      "matches": true
+    },
+    "1.2 Технический контекст выбранной темы": {
+      "cached": 13,
+      "actual": 13,
+      "matches": true
+    },
+    "1.3 Источники и профессиональная среда и исторический контекст": {
+      "cached": 13,
+      "actual": 13,
+      "matches": true
+    },
+    "1.4 Материалы БФТ: основы DevOps и Linux": {
+      "cached": 15,
+      "actual": 15,
+      "matches": true
+    },
+    "2 АНАЛИТИЧЕСКИЙ ЭТАП": {
+      "cached": 16,
+      "actual": 16,
+      "matches": true
+    },
+    "2.1 Модель бизнес процесса и анализ работы": {
+      "cached": 16,
+      "actual": 16,
+      "matches": true
+    },
+    "2.2 Информационные потоки и модель данных": {
+      "cached": 17,
+      "actual": 17,
+      "matches": true
+    },
+    "2.3 Инструменты, анализ влияния и инженерный расчёт": {
+      "cached": 20,
+      "actual": 20,
+      "matches": true
+    },
+    "2.4 Материалы БФТ: управление разработкой и PostgreSQL": {
+      "cached": 22,
+      "actual": 22,
+      "matches": true
+    },
+    "3 ОРГАНИЗАЦИОННЫЙ ЭТАП": {
+      "cached": 24,
+      "actual": 24,
+      "matches": true
+    },
+    "3.1 Средства автоматизации и организация разработки": {
+      "cached": 24,
+      "actual": 24,
+      "matches": true
+    },
+    "3.2 Разработка и тестирование компонента": {
+      "cached": 25,
+      "actual": 25,
+      "matches": true
+    },
+    "3.3 Командное взаимодействие и профессиональное развитие": {
+      "cached": 28,
+      "actual": 28,
+      "matches": true
+    },
+    "3.4 Материалы БФТ: виртуализация, Docker, Ansible и инфраструктурные подходы": {
+      "cached": 29,
+      "actual": 29,
+      "matches": true
+    },
+    "4 ПРОЕКТНЫЙ ЭТАП": {
+      "cached": 31,
+      "actual": 31,
+      "matches": true
+    },
+    "4.1 Предлагаемый вариант улучшения процесса": {
+      "cached": 31,
+      "actual": 31,
+      "matches": true
+    },
+    "4.2 Программная инфраструктура и развёртывание": {
+      "cached": 32,
+      "actual": 32,
+      "matches": true
+    },
+    "4.3 Обоснование решения и итоговые выводы": {
+      "cached": 34,
+      "actual": 34,
+      "matches": true
+    },
+    "4.4 Материалы БФТ: балансировка, PostgreSQL и Kubernetes": {
+      "cached": 36,
+      "actual": 36,
+      "matches": true
+    },
+    "ЗАКЛЮЧЕНИЕ": {
+      "cached": 38,
+      "actual": 38,
+      "matches": true
+    },
+    "СПИСОК ИСПОЛЬЗОВАННЫХ ИСТОЧНИКОВ": {
+      "cached": 39,
+      "actual": 39,
+      "matches": true
+    },
+    "ПРИЛОЖЕНИЯ": {
+      "cached": 41,
+      "actual": 41,
+      "matches": true
+    },
+    "ПРИЛОЖЕНИЕ А": {
+      "cached": 42,
+      "actual": 42,
+      "matches": true
+    },
+    "ПРИЛОЖЕНИЕ Б": {
+      "cached": 43,
+      "actual": 43,
+      "matches": true
+    },
+    "ПРИЛОЖЕНИЕ В": {
+      "cached": 44,
+      "actual": 44,
+      "matches": true
+    },
+    "ПРИЛОЖЕНИЕ Г": {
+      "cached": 45,
+      "actual": 45,
+      "matches": true
+    }
+  },
+  "diagram_count": 10,
+  "tests": 36,
+  "docx_sha256": "9bd7372a574832d23918ba9e9973258ffce524a3119fcb6a72232d115e4fe9e3",
+  "pdf_sha256": "695ecae7467a01ed03948a21bd04a614d9b2413744206bec09e027d7d7f94585",
+  "visual_review": "All 45 pages scanned; updated tables, diagrams, listings and sources detail-checked."
+}

@@ -1,0 +1,39 @@
+OS: Darwin 25.6.0
+Python: 3.12.14
+
+$ /Users/cheese_makso/.cache/codex-runtimes/codex-primary-runtime/dependencies/python/bin/python --version
+Python 3.12.14
+Exit code: 0
+
+$ /Users/cheese_makso/.cache/codex-runtimes/codex-primary-runtime/dependencies/python/bin/python -m unittest discover -s tests -v
+api: P2, A=99.79138%, D=90.00 мин
+backup: P2, A=неопределённость, D=0.00 мин
+database: P3, A=99.95370%, D=20.00 мин
+test_cli_files (test_monitoring.MonitoringTests.test_cli_files) ... ok
+test_clip_both_boundaries (test_monitoring.MonitoringTests.test_clip_both_boundaries) ... ok
+test_dashboard_escaping (test_monitoring.MonitoringTests.test_dashboard_escaping) ... ok
+test_duplicate_and_overlapping_outages (test_monitoring.MonitoringTests.test_duplicate_and_overlapping_outages) ... ok
+test_duplicate_maintenance (test_monitoring.MonitoringTests.test_duplicate_maintenance) ... ok
+test_full_maintenance (test_monitoring.MonitoringTests.test_full_maintenance) ... ok
+test_invalid_inputs (test_monitoring.MonitoringTests.test_invalid_inputs) ... ok
+test_no_outages (test_monitoring.MonitoringTests.test_no_outages) ... ok
+test_open_interval (test_monitoring.MonitoringTests.test_open_interval) ... ok
+test_priority_critical_down (test_monitoring.MonitoringTests.test_priority_critical_down) ... ok
+test_reference_calculation (test_monitoring.MonitoringTests.test_reference_calculation) ... ok
+test_stale_measurement (test_monitoring.MonitoringTests.test_stale_measurement) ... ok
+test_storage_idempotent_and_fk (test_monitoring.MonitoringTests.test_storage_idempotent_and_fk) ... ok
+test_timezone_equivalence (test_monitoring.MonitoringTests.test_timezone_equivalence) ... ok
+test_unknown_down_overlap (test_monitoring.MonitoringTests.test_unknown_down_overlap) ... ok
+test_unknown_is_not_uptime (test_monitoring.MonitoringTests.test_unknown_is_not_uptime) ... ok
+
+----------------------------------------------------------------------
+Ran 16 tests in 0.017s
+
+OK
+Exit code: 0
+
+$ /Users/cheese_makso/.cache/codex-runtimes/codex-primary-runtime/dependencies/python/bin/python -m monitoring --input data/demo.json
+api: P2, A=99.79138%, D=90.00 мин
+backup: P2, A=неопределённость, D=0.00 мин
+database: P3, A=99.95370%, D=20.00 мин
+Exit code: 0

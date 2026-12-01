@@ -9,14 +9,14 @@ import socket
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
-from .core import analyze
+from .application import build_report
 from .storage import save
 from .__main__ import dashboard
 
 
 def prepare_snapshot(input_path, results_path):
     data = json.loads(Path(input_path).read_text(encoding="utf-8"))
-    report = analyze(data)
+    report = build_report(data)
     directory = Path(results_path)
     directory.mkdir(parents=True, exist_ok=True)
     save(directory / "monitoring.sqlite3", data, report)

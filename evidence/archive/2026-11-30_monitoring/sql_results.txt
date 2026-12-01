@@ -1,0 +1,29 @@
+-- Выполненные индивидуальные упражнения SQLite, не практикум БФТ.
+PRAGMA foreign_keys = ON;
+[]
+
+SELECT s.id AS server, c.name AS service, c.slo
+FROM server AS s JOIN service_check AS c ON c.server_id=s.id
+ORDER BY s.id;
+[('app-01', 'Прикладной API', 99.9), ('backup-01', 'Служба резервирования', 99.5), ('db-01', 'Соединение с БД', 99.9)]
+
+SELECT kind, COUNT(*) AS records FROM interval GROUP BY kind ORDER BY kind;
+[('maintenance', 1), ('outages', 4), ('unknown', 1)]
+
+BEGIN;
+[]
+
+UPDATE service_check SET slo=99.95 WHERE id='database';
+[]
+
+SELECT id,slo FROM service_check WHERE id='database';
+[('database', 99.95)]
+
+ROLLBACK;
+[]
+
+SELECT id,slo FROM service_check WHERE id='database';
+[('database', 99.9)]
+
+PRAGMA integrity_check;
+[('ok',)]

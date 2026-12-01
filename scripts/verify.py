@@ -34,5 +34,7 @@ restore=sqlite3.connect(root/'results/backup.sqlite3')
 ok=restore.execute('PRAGMA integrity_check').fetchone()[0]
 rows=restore.execute('SELECT COUNT(*) FROM service_check').fetchone()[0]
 assert ok=='ok' and rows==3
-(out/'restore.txt').write_text(f'Backup API SQLite: integrity_check={ok}; service_check rows={rows}\n',encoding='utf-8')
+tasks=restore.execute('SELECT COUNT(*) FROM maintenance_task').fetchone()[0]
+assert tasks==3
+(out/'restore.txt').write_text(f'Backup API SQLite: integrity_check={ok}; service_check rows={rows}; maintenance_task rows={tasks}\n',encoding='utf-8')
 print('Проверки завершены; протоколы: evidence/')

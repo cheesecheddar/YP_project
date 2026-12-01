@@ -1,517 +1,286 @@
-"""Сборка отчёта в копии предоставленного шаблона, без служебных листов."""
+"""Patch the preserved user report; keep the five title pages and Word package.
+
+Requires lxml and Pillow, only for document generation. The app uses stdlib.
+Run from anywhere. To retain later manual edits, archive a new reference first
+and review/update the exact paragraph slots before changing REFERENCE.
+"""
 from copy import deepcopy
-from hashlib import sha256
+from io import BytesIO
 import json
-from pathlib import Path
 import re
-import shutil
+from pathlib import Path
 from zipfile import ZipFile, ZIP_DEFLATED
-from docx import Document
-from docx.shared import Cm, Pt, RGBColor
-from docx.enum.text import WD_ALIGN_PARAGRAPH
-from docx.enum.table import WD_TABLE_ALIGNMENT, WD_CELL_VERTICAL_ALIGNMENT
-from docx.oxml import OxmlElement
-from docx.oxml.ns import qn
+from lxml import etree as E
+from PIL import Image
 
-ROOT=Path(__file__).resolve().parents[1]
-TEMPLATE=ROOT/'assets/report_template.docx'
-if not TEMPLATE.exists():TEMPLATE=next(ROOT.parent.glob('Учебная*Шаблон*docx'))
-FINAL=ROOT/'Отчет_практика_вариант_5.docx'
-TMP=Path('/tmp/up_practice');TMP.mkdir(exist_ok=True)
-shutil.copy2(TEMPLATE,TMP/'working.docx')
-doc=Document(TMP/'working.docx')
-body=doc._element.body
-for element in list(body):
-    if element.tag!=qn('w:sectPr'):body.remove(element)
-section=doc.sections[0]
-section.page_width=Cm(21);section.page_height=Cm(29.7)
-section.left_margin=Cm(3);section.right_margin=Cm(1)
-section.top_margin=Cm(2);section.bottom_margin=Cm(2)
-pg=section._sectPr.find(qn('w:pgNumType'))
-if pg is None:pg=OxmlElement('w:pgNumType');section._sectPr.append(pg)
-pg.set(qn('w:start'),'1')
-settings=doc.settings.element
-update=settings.find(qn('w:updateFields'))
-if update is None:update=OxmlElement('w:updateFields');settings.append(update)
-update.set(qn('w:val'),'true')
-toc_entries=[]
-bookmark_count=0
+ROOT = Path(__file__).resolve().parents[1]
+REFERENCE = ROOT / 'archive/ckss_variant5_before_correction/Горовко_с_титулами.docx'
+OUTPUT = ROOT / 'Горовко_с_титулами.docx'
+W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
+NS = {'w': W, 'r': 'http://schemas.openxmlformats.org/officeDocument/2006/relationships',
+      'a': 'http://schemas.openxmlformats.org/drawingml/2006/main',
+      'wp': 'http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing'}
+def q(name): return '{' + W + '}' + name
+def el(name, **attrs):
+    node = E.Element(q(name))
+    for key, value in attrs.items(): node.set(q(key), str(value))
+    return node
+def text(node): return ''.join(node.itertext(q('t')))
+def props(node, name):
+    found = node.find(q(name))
+    if found is None:
+        found = el(name); node.insert(0, found)
+    return found
+
+def set_text(p, value):
+    rp = p.find('w:r/w:rPr', NS)
+    rp = deepcopy(rp) if rp is not None else None
+    # Keep native paragraph properties and all bookmarks, including TOC anchors.
+    for child in list(p):
+        if child.tag not in (q('pPr'), q('bookmarkStart'), q('bookmarkEnd')): p.remove(child)
+    run = el('r')
+    if rp is not None: run.append(rp)
+    for i, line in enumerate(str(value).split('\n')):
+        if i: run.append(el('br'))
+        t = el('t'); t.set('{http://www.w3.org/XML/1998/namespace}space', 'preserve'); t.text = line; run.append(t)
+    p.append(run)
+
+def strip_ids(node):
+    for e in node.xpath('.//w:bookmarkStart | .//w:bookmarkEnd', namespaces=NS): e.getparent().remove(e)
+
+with ZipFile(REFERENCE) as z: package = {i.filename: z.read(i.filename) for i in z.infolist()}
+root = E.fromstring(package['word/document.xml']); body = root.find(q('body'))
+original = list(body)
+protected = [E.tostring(e) for e in original[:49]]
+report_paragraphs = [e for e in original[49:] if e.tag == q('p')]
+slots = {text(p): p for p in report_paragraphs}
+
+def find(prefix):
+    found = [p for t, p in slots.items() if t.startswith(prefix)]
+    if len(found) != 1: raise ValueError(f'Expected one native paragraph slot: {prefix!r}; got {len(found)}')
+    return found[0]
+
+for prefix, replacement in json.loads((ROOT/'scripts/report_content.json').read_text()).items():
+    set_text(find(prefix), replacement)
+
+listing_template = deepcopy(original[152])
+table_template = deepcopy(original[72])
+caption_template = deepcopy(original[71])
+
+def listing(caption, value):
+    p = find(caption); target = p.getnext()
+    if target.tag != q('tbl'): raise ValueError(caption + ' has no table')
+    fresh = deepcopy(listing_template); strip_ids(fresh)
+    lp = fresh.find('.//w:p', NS); set_text(lp, value)
+    pp = props(lp, 'pPr')
+    for name in ('spacing', 'ind', 'jc'):
+        for e in pp.findall(q(name)): pp.remove(e)
+    pp.extend([el('spacing', before=0, after=0, line=240, lineRule='auto'), el('ind', firstLine=0), el('jc', val='left')])
+    for tr in fresh.findall(q('tr')): props(tr, 'trPr').append(el('cantSplit'))
+    body.replace(target, fresh)
 
 
-def fmt(p,first=True,align=WD_ALIGN_PARAGRAPH.JUSTIFY,size=14,bold=False,spacing=1.5):
-    f=p.paragraph_format
-    f.left_indent=Cm(0);f.right_indent=Cm(0);f.first_line_indent=Cm(1.25 if first else 0)
-    f.space_before=Pt(0);f.space_after=Pt(0);f.line_spacing=spacing;f.widow_control=True
-    p.alignment=align
-    for r in p.runs:
-        r.font.name='Times New Roman';r.font.size=Pt(size);r.font.bold=bold;r.font.color.rgb=RGBColor(0,0,0)
-        r._element.get_or_add_rPr().append(OxmlElement('w:noProof'))
-    return p
-
-
-def p(text,first=True):
-    return fmt(doc.add_paragraph(text,style='Body Text'),first)
-
-
-def paragraphs(text):
-    for item in text.strip().split('\n\n'):p(item.strip())
-
-
-def heading(text,level=1,toc=True,center=False):
-    global bookmark_count
-    q=doc.add_paragraph(text,style='Heading '+str(level) if toc else 'Body Text');fmt(q,not center,WD_ALIGN_PARAGRAPH.CENTER if center else WD_ALIGN_PARAGRAPH.JUSTIFY,18 if level==1 else 16,True)
-    f=q.paragraph_format;f.keep_with_next=True;f.keep_together=True
-    f.page_break_before=level==1;f.space_after=Pt(12);f.space_before=Pt(0 if level==1 else 24)
-    bookmark_count+=1;name='section_'+str(bookmark_count)
-    b=OxmlElement('w:bookmarkStart');b.set(qn('w:id'),str(bookmark_count));b.set(qn('w:name'),name)
-    e=OxmlElement('w:bookmarkEnd');e.set(qn('w:id'),str(bookmark_count));q._p.insert(0,b);q._p.append(e)
-    if toc:toc_entries.append((text,level,name))
-    return q
-
-
-def table(caption,headers,rows,widths):
-    if caption.startswith('Таблица 3.2') and len(rows)>3:
-        first=table(caption,headers,rows[:3],widths)
-        # Продолжение с повтором заголовка и отдельной подписью по методичке.
-        empty=doc.paragraphs[-1]
-        if not empty.text:empty._p.getparent().remove(empty._p)
-        for cell in first.rows[-1].cells:
-            bottom=cell._tc.get_or_add_tcPr().find(qn('w:tcBorders')).find(qn('w:bottom'))
-            bottom.set(qn('w:val'),'nil')
-        return table('Продолжение Таблицы 3.2',headers,rows[3:],widths)
-    q=doc.add_paragraph(caption,style='Body Text');fmt(q,False,WD_ALIGN_PARAGRAPH.LEFT,12,False,1)
-    q.runs[0].italic=True;q.paragraph_format.keep_with_next=True;q.paragraph_format.space_before=Pt(6)
-    if caption.startswith('Продолжение'):q.paragraph_format.page_break_before=True
-    t=doc.add_table(rows=1,cols=len(headers));t.alignment=WD_TABLE_ALIGNMENT.CENTER;t.autofit=False
-    for c,w in zip(t.columns,widths):c.width=Cm(w)
-    for cell,w in zip(t.rows[0].cells,widths):cell.width=Cm(w)
-    for cell,value in zip(t.rows[0].cells,headers):cell.text=value
-    for row in rows:
-        cells=t.add_row().cells
-        for c,w,value in zip(cells,widths,row):c.width=Cm(w);c.text=str(value)
-    for i,row in enumerate(t.rows):
-        trp=row._tr.get_or_add_trPr();no=OxmlElement('w:cantSplit');trp.append(no)
-        if i==0:
-            repeat=OxmlElement('w:tblHeader');trp.append(repeat)
-        for cell in row.cells:
-            cell.vertical_alignment=WD_CELL_VERTICAL_ALIGNMENT.CENTER
-            tc=cell._tc.get_or_add_tcPr()
-            borders=OxmlElement('w:tcBorders')
-            for edge in ('top','left','bottom','right'):
-                element=OxmlElement('w:'+edge);element.set(qn('w:val'),'single');element.set(qn('w:sz'),'4');element.set(qn('w:color'),'000000');borders.append(element)
-            tc.append(borders)
-            margins=OxmlElement('w:tcMar')
-            for edge in ('top','left','bottom','right'):
-                v=OxmlElement('w:'+edge);v.set(qn('w:w'),'70');v.set(qn('w:type'),'dxa');margins.append(v)
-            tc.append(margins)
-            for q in cell.paragraphs:fmt(q,False,WD_ALIGN_PARAGRAPH.CENTER if i==0 else WD_ALIGN_PARAGRAPH.LEFT,12,i==0,1)
-    q=doc.add_paragraph('',style='Body Text');fmt(q,False,spacing=1);q.paragraph_format.space_before=Pt(6);q.paragraph_format.space_after=Pt(0)
+def table(headers, rows, widths):
+    t = deepcopy(table_template); strip_ids(t)
+    header = deepcopy(t.find(q('tr')))
+    data = deepcopy(t.findall(q('tr'))[1])
+    for tr in t.findall(q('tr')): t.remove(tr)
+    grid = t.find(q('tblGrid'))
+    for c in list(grid): grid.remove(c)
+    for width in widths: grid.append(el('gridCol', w=width))
+    for index, values in enumerate([headers] + rows):
+        tr = deepcopy(header if index == 0 else data)
+        trp = props(tr, 'trPr')
+        for e in trp.findall(q('trHeight')): trp.remove(e)
+        if trp.find(q('cantSplit')) is None: trp.append(el('cantSplit'))
+        if index == 0 and trp.find(q('tblHeader')) is None: trp.append(el('tblHeader'))
+        cell_model = deepcopy(tr.find(q('tc')))
+        for c in tr.findall(q('tc')): tr.remove(c)
+        for value, width in zip(values, widths):
+            c = deepcopy(cell_model); cp = props(c,'tcPr')
+            cp.find(q('tcW')).set(q('w'),str(width))
+            for e in cp.findall(q('gridSpan')): cp.remove(e)
+            # Restore complete borders even if using a split source table.
+            borders = cp.find(q('tcBorders'))
+            for edge in ('top','bottom','left','right'):
+                e = borders.find(q(edge))
+                if e is None: e = el(edge); borders.append(e)
+                e.set(q('val'),'single'); e.set(q('sz'),'4'); e.set(q('color'),'000000')
+            p = c.find(q('p'))
+            for other in list(c):
+                if other.tag not in (q('tcPr'), q('p')): c.remove(other)
+            for other in c.findall(q('p'))[1:]: c.remove(other)
+            set_text(p, value)
+            pp = props(p,'pPr')
+            for name in ('spacing','ind','jc'):
+                for e in pp.findall(q(name)): pp.remove(e)
+            pp.extend([el('spacing',before=0,after=0,line=240,lineRule='auto'), el('ind',firstLine=0), el('jc',val='center' if index == 0 else 'left')])
+            for run in p.findall(q('r')):
+                rp = props(run,'rPr')
+                for name in ('rFonts','sz','b','bCs'):
+                    for e in rp.findall(q(name)):rp.remove(e)
+                rp.extend([el('rFonts', ascii='Times New Roman', hAnsi='Times New Roman'),el('sz',val=24),el('b',val=1 if index == 0 else 0)])
+            tr.append(c)
+        t.append(tr)
     return t
 
+def replace_table(index, headers, rows, widths): body.replace(original[index],table(headers, rows, widths))
+def insert_table_after(p, title, headers, rows, widths):
+    caption = deepcopy(caption_template); strip_ids(caption); set_text(caption,title)
+    p.addnext(caption); caption.addnext(table(headers,rows,widths))
 
-def figure(name,caption,width=17):
-    q=doc.add_paragraph(style='Body Text');fmt(q,False,WD_ALIGN_PARAGRAPH.CENTER,spacing=1)
-    q.paragraph_format.keep_with_next=True;q.add_run().add_picture(str(ROOT/'diagrams'/name),width=Cm(width))
-    q=doc.add_paragraph(caption,style='Body Text');fmt(q,False,WD_ALIGN_PARAGRAPH.CENTER,12,True,1);q.paragraph_format.space_after=Pt(6)
-
-
-def code(caption,text):
-    q=doc.add_paragraph(caption,style='Body Text');fmt(q,False,WD_ALIGN_PARAGRAPH.LEFT,12,False,1);q.runs[0].italic=True;q.paragraph_format.keep_with_next=True;q.paragraph_format.space_before=Pt(6)
-    t=doc.add_table(rows=1,cols=1)
-    cell=t.cell(0,0);cell.text=text.strip()
-    borders=OxmlElement('w:tcBorders')
-    for edge in ('top','left','bottom','right'):
-        v=OxmlElement('w:'+edge);v.set(qn('w:val'),'single');v.set(qn('w:sz'),'4');v.set(qn('w:color'),'000000');borders.append(v)
-    cell._tc.get_or_add_tcPr().append(borders)
-    for q in cell.paragraphs:
-        fmt(q,False,WD_ALIGN_PARAGRAPH.LEFT,10,False,1)
-        for r in q.runs:r.font.name='Courier New'
-    return t
-
-
-def equation(parts,number):
-    q=doc.add_paragraph(style='Body Text');fmt(q,False,WD_ALIGN_PARAGRAPH.LEFT,spacing=1)
-    q.paragraph_format.space_before=Pt(12);q.paragraph_format.space_after=Pt(12)
-    q.paragraph_format.tab_stops.add_tab_stop(Cm(8.5),__import__('docx').enum.text.WD_TAB_ALIGNMENT.CENTER)
-    q.paragraph_format.tab_stops.add_tab_stop(Cm(17),__import__('docx').enum.text.WD_TAB_ALIGNMENT.RIGHT)
-    q.add_run('\t')
-    math=OxmlElement('m:oMath')
-    for part in parts:
-        if isinstance(part,tuple):
-            frac=OxmlElement('m:f')
-            for tag,text in zip(('m:num','m:den'),part):
-                el=OxmlElement(tag);r=OxmlElement('m:r');t=OxmlElement('m:t');t.text=text;r.append(t);el.append(r);frac.append(el)
-            math.append(frac)
-        else:
-            r=OxmlElement('m:r');t=OxmlElement('m:t');t.text=part;r.append(t);math.append(r)
-    q._p.append(math);q.add_run('\t('+number+')')
-
-
-# Вводные материалы: без титульных и служебных листов.
-heading('ABSTRACT',toc=False,center=True)
-q=p('Server fleet condition monitoring service',False);q.alignment=WD_ALIGN_PARAGRAPH.CENTER;q.runs[0].bold=True
-paragraphs('''This report presents an educational server fleet monitoring project developed for practical training, variant 5, within the Intelligent Decision Support Systems profile. The selected business process is the maintenance of managed computing infrastructure. The project focuses on transforming monitoring records into understandable availability estimates and administrator priorities.
-
-The work includes current and proposed business process models, a logical data model, a data flow diagram, and a software component architecture. A Python component validates timestamped input, merges overlapping outage intervals, excludes approved maintenance windows, and calculates service availability. Missing telemetry is represented as uncertainty rather than successful operation. A rule based mechanism explains each recommended priority, while the administrator retains responsibility for operational decisions.
-
-The implementation uses a local SQLite database and produces JSON results and an HTML dashboard. Sixteen automated tests, SQL exercises, and a backup restoration check were completed. An illustrative calculation yields 99.79138 percent availability against a 99.9 percent objective. Linux deployment files, container configuration, and a PostgreSQL migration outline are provided as proposed extensions. No deployment to a real organisation or completion of partner workshops is claimed.''')
-p('Keywords: server monitoring, availability, downtime, decision support, data quality, incident priority.',False)
-heading('ГЛОССАРИЙ ПРОФЕССИОНАЛЬНЫХ ТЕРМИНОВ',toc=False,center=True)
-table('Таблица Г.1 — Основные термины проекта',['Термин','Перевод и краткое объяснение'],[
-('Monitoring','Мониторинг — регулярное получение сведений о состоянии объекта.'),
-('Availability','Доступность — доля учитываемого времени работоспособности проверки.'),
-('Downtime','Простой — подтверждённый интервал недоступности.'),
+terms = [
+('Preventive maintenance','Профилактическое обслуживание — плановые работы для снижения риска отказа.'),
+('Maintenance policy','Регламент — дата последней работы, периодичность и длительность следующей.'),
+('Due date','Регламентный срок следующей профилактики.'),
+('Maintenance window','Окно обслуживания — доступный временной интервал для целой работы.'),
+('Resource','Ресурс — исполнитель с ограниченной доступностью.'),
+('Capacity','Вместимость — доступное число минут исполнителей в окнах.'),
+('Constraint','Ограничение — условие допустимости назначения работы.'),
+('Priority rule','Правило очереди — просрочка, нарушение SLO, критичность, срок, ID.'),
+('Greedy heuristic','Жадная эвристика — последовательный выбор допустимого варианта без гарантии оптимума.'),
+('Explainability','Объяснимость — сохранение причин очереди и выбора окна.'),
+('Approval','Утверждение — подтверждение предложения администратором до выполнения.'),
 ('SLA','Service Level Agreement — соглашение об уровне обслуживания.'),
 ('SLO','Service Level Objective — целевое значение показателя обслуживания.'),
-('SLI','Service Level Indicator — фактически измеренный показатель обслуживания.'),
-('Telemetry','Телеметрия — измерения и сведения о состоянии узлов.'),
-('Service check','Сервисная проверка — контроль конкретной функции сервера.'),
-('Incident','Инцидент — нарушение штатной работы, требующее рассмотрения.'),
-('Maintenance window','Окно обслуживания — согласованный период плановых работ.'),
-('Data freshness','Свежесть данных — соответствие возраста измерения заданному пределу.'),
-('Uncertainty','Неопределённость — период без достоверного подтверждения состояния.'),
-('BPMN','Business Process Model and Notation — нотация моделирования процессов.'),
-('ER model','Entity Relationship model — модель сущностей и их связей.'),
-('DFD','Data Flow Diagram — схема источников, потоков и хранилищ данных.'),
-('Version control','Управление версиями — фиксация изменений исходных материалов.'),
+('Availability','Доступность — доля учитываемого времени работоспособности проверки.'),
+('Downtime interval','Интервал простоя — подтверждённые границы недоступности.'),
+('Transaction','Транзакция — согласованная фиксация или отмена группы изменений БД.'),
 ('Container','Контейнер — изолированная среда запуска приложения.'),
-('Backup','Резервная копия — сохранённое состояние для восстановления.')],[4.5,12.5])
-heading('СОДЕРЖАНИЕ',toc=False,center=True)
-toc_anchor=doc.add_paragraph(style='Body Text')
+('Backup','Резервная копия — сохранённое состояние данных для восстановления.')]
+replace_table(57,['Термин','Перевод и краткое объяснение'],terms,[2551,7087])
+replace_table(72,['Характеристика','Содержание'],[
+('Цель','Подготовить объяснимый проект профилактики с учётом сроков и ресурса.'),
+('Вход','Узлы, история проверок, регламенты, доступные окна, исполнители.'),
+('Выход','Очередь и предлагаемые окна работ; причины назначения или блокировки.'),
+('Участники','Администратор планирования, ответственный за узлы, владелец сервиса.'),
+('Начало и окончание','Начало периода планирования; рассмотрение и сохранение проекта графика.'),
+('Операции','Проверка данных, расчёт срока, ранжирование, подбор окна, согласование.'),
+('Ограничения','Работа целиком в окне; нет пересечений исполнителя; неизвестное состояние уточняется.'),
+('Критерии качества','Воспроизводимая очередь, явные ограничения, причины и необходимость утверждения.')],[2551,7087])
+insert_table_after(find('Сущность run хранит'), 'Таблица 2.1 — Учебные регламенты профилактики',
+ ['Узел','Последнее обслуживание, UTC','Период, суток','Работа, мин','Следующий срок, UTC'],[
+ ['app-01','20.08.2026 22:00','30','90','19.09.2026 22:00'],
+ ['db-01','03.09.2026 22:00','30','60','03.10.2026 22:00'],
+ ['backup-01','01.08.2026 22:00','30','45','31.08.2026 22:00']],[1250,2500,1400,1300,3188])
+replace_table(142,['Каталог или файл','Назначение','Статус'],[
+['variant.json','Точное назначение варианта ИСППР','Сверено с листом ИСППР, строка 6'],
+['monitoring/','Доступность, планировщик, SQLite, CLI, HTTP','Выполнено и проверено'],
+['data/, tests/','История, регламенты, ресурс; 36 тестов','Выполнено и проверено'],
+['diagrams/','AS-IS, TO-BE, ER, DFD, компоненты','Переработано для планирования'],
+['evidence/, results/','Протоколы и проект плана','Фактические результаты'],
+['compose*.yaml, deploy/loadbalancing/','Docker, Ansible, Nginx','Проверено 01.12.2026'],
+['sql/postgresql_proposal.sql','Расширение схемы для PostgreSQL','Проект для последующей проверки']],[2800,4038,2800])
+replace_table(155,['Группа','Ожидаемое поведение','Итог'],[
+['Контрольный план','Две работы; 150 мин; backup-01 без назначения','Пройдено'],
+['Очередь','Просроченная работа рассматривается первой','Пройдено'],
+['Вместимость','90 мин в первом окне; 60 мин во втором','Пройдено']],[2500,5738,1400])
+replace_table(157,['Группа','Ожидаемое поведение','Итог'],[
+['Границы и ресурсы','Точное заполнение, несколько исполнителей, нет пересечений','Пройдено'],
+['Блокирующие условия','needs_data, incident_review и no_capacity вместо неверного назначения','Пройдено'],
+['Горизонт и вход','outside_horizon; отклонены неверные даты, ссылки и длительности','Пройдено'],
+['Детерминированность','Перестановка входных записей не меняет план','Пройдено'],
+['Доступность','Пересечения, исключения, неизвестное время, часовые пояса, N/A','Пройдено'],
+['Хранилище','Повторный импорт, внешние ключи, восстановление трёх задач','Пройдено'],
+['CLI и HTTP','Сохранение файлов, план в HTML/JSON, готовность, HEAD','Пройдено']],[2500,5738,1400])
+insert_table_after(find('Фактический демонстрационный вывод:'),'Таблица 3.3 — Полученный проект плана профилактики',
+ ['Узел / очередь','Статус','Предложенное окно, UTC','Ресурс / мин','Обоснование'],[
+ ['app-01 / 1','proposed','01.10.2026 22:00–23:30','admin-1 / 90','Просрочка; нарушение SLO; требуется утверждение'],
+ ['db-01 / 2','proposed','02.10.2026 22:00–23:00','admin-1 / 60','Не помещается в остаток первого окна'],
+ ['backup-01 / —','needs_data','Не назначено','— / 45','Нужно уточнить состояние и полноту наблюдений']],[1500,1500,2800,1500,2338])
+replace_table(185,['Операция','AS-IS','TO-BE'],[
+['Сбор регламентов','Ручная общая таблица','Один проверенный входной снимок'],
+['Определение очереди','Ручное сопоставление сроков','Явные основания и воспроизводимый порядок'],
+['Подбор окон','Ручная проверка занятости','Целая работа в свободном интервале ресурса'],
+['Недостаток данных','Возможное назначение без уточнения','Отдельный статус и причина блокировки'],
+['Утверждение','Решение администратора','Решение администратора по объяснимому проекту'],
+['Сохранение','Таблица и заметки','SQLite, JSON, HTML и вход для повторения']],[2500,3500,3638])
 
-heading('ВВЕДЕНИЕ',center=True)
-paragraphs('''Работа выполнена по варианту 5 для профиля «Интеллектуальные системы поддержки принятия решений». Тема — «Сервис мониторинга состояния парка серверов». Предметная область — деятельность по управлению компьютерным оборудованием, код ОКВЭД 62.03 [1]. Рассматривается обслуживание инфраструктуры: контроль состояния, выявление отклонений и подготовка отчёта о доступности.
+listing('Листинг 1.1', '$ docker compose -f compose.yaml run --rm -T --no-deps analyzer pwd\n/app')
+listing('Листинг 1.2', '$ docker compose -f compose.yaml run --rm -T --no-deps analyzer \\\n  ls -1 data\ndemo.json')
+listing('Листинг 3.2', '$ docker compose -f compose.yaml run --rm -T --no-deps analyzer\n'+(ROOT/'evidence/docker_analyzer_output.txt').read_text().strip())
+listing('Листинг А.1', 'Контейнер: Linux/aarch64, Python 3.12.16, UID 10001\n$ python3 -m unittest discover -s tests -v\nRan 36 tests\nOK\nDocker: passed=true; maintenance_planning=true')
+listing('Листинг Б.1', "SELECT server_id, status, proposed_start, technician_id\nFROM maintenance_task ORDER BY rank IS NULL, rank;\napp-01    | proposed   | 2026-10-01T22:00:00Z | admin-1\ndb-01     | proposed   | 2026-10-02T22:00:00Z | admin-1\nbackup-01 | needs_data | NULL                 | NULL")
+# A selected excerpt, identified as such; the full genuine log remains evidence.
+set_text(find('Листинг В.1'), 'Листинг В.1 — Фрагмент проверки; полный запуск — 36 тестов')
+log = (ROOT/'evidence/verification.txt').read_text()
+lines = [line for line in log.splitlines() if line.startswith('test_') and 'test_planning.' in line]
+listing('Листинг В.1', '\n'.join(line.split(' (')[0]+' ... ok' for line in lines[:9])+'\n...\nRan 36 tests\nOK')
+listing('Листинг В.2', (ROOT/'evidence/docker_analyzer_output.txt').read_text().strip())
+listing('Листинг Г.1', 'for rank, task in enumerate(candidates, 1):\n' + '\n'.join('    '+line for line in [
+    'duration = timedelta(minutes=task["duration_minutes"])',
+    'options = [',
+    '    (free[w["id"], t], t, w)',
+    '    for w in windows for t in technicians',
+    '    if free[w["id"], t] + duration <= w["end"]',
+    ']',
+    'if not options:',
+    '    task["status"] = "no_capacity"',
+    '    # Добавление объяснения пропущено в этом фрагменте.',
+    '    continue',
+    'start, technician, window = min(',
+    '    options, key=lambda x: (x[0], x[1], x[2]["id"]))',
+]))
+# Keep small native tables and their captions together, including policy inputs.
+for t in list(body)[49:]:
+    if t.tag != q('tbl'): continue
+    ps=t.findall('.//w:p',NS)
+    for p in ps[:-1]:
+        pp=props(p,'pPr')
+        if pp.find(q('keepNext')) is None:pp.append(el('keepNext'))
+    # The final paragraph must end the chain.
+    for e in props(ps[-1],'pPr').findall(q('keepNext')):e.getparent().remove(e)
+# Keep each drawing with its caption, without changing its size or role.
+for p in report_paragraphs:
+    if p.find('.//w:drawing',NS) is not None:
+        pp=props(p,'pPr')
+        if pp.find(q('keepNext')) is None:pp.append(el('keepNext'))
+# Avoid a single final TOC entry stranded on its second page; retain font/spacing.
+for p in body.findall('.//w:sdtContent/w:p',NS):
+    h=p.find(q('hyperlink'))
+    if h is not None and text(h).startswith('ПРИЛОЖЕНИЯ'):
+        props(p,'pPr').append(el('pageBreakBefore'))
 
-Актуальность задачи связана с ошибками ручного учёта: один отказ порождает пересекающиеся сообщения, а потеря телеметрии может ошибочно считаться исправностью. Мониторинг услуг связывает техническое состояние с контролируемыми функциями [2]. В проекте оцениваются отдельные проверки, без объявления доступности всей организации.
+# Replace only the five report images. JPEG title assets and relationships stay intact.
+rels = E.fromstring(package['word/_rels/document.xml.rels'])
+relationships = {e.get('Id'):e.get('Target') for e in rels}
+images={}
+image_names=iter(['bpmn_as_is','er','dfd','bpmn_to_be','architecture'])
+for p in original[49:]:
+    for drawing in p.findall('.//w:drawing',NS):
+        blip=drawing.find('.//a:blip',NS)
+        if blip is None:continue
+        target=relationships[blip.get('{'+NS['r']+'}embed')]
+        if not target.lower().endswith('.png'):continue
+        name=next(image_names); data=(ROOT/'diagrams'/f'{name}.png').read_bytes()
+        images['word/'+target]=data
+        width,height=Image.open(BytesIO(data)).size
+        ext=drawing.find('.//wp:extent',NS); cx=int(ext.get('cx')); cy=round(cx*height/width); ext.set('cy',str(cy))
+        for aext in drawing.findall('.//a:xfrm/a:ext',NS):aext.set('cy',str(cy))
+assert len(images)==5
 
-Цель — разработать и проверить компонент расчёта доступности и объяснимого ранжирования проверок. Задачи: исследовать процесс, выделить автоматизируемые операции, построить модели процесса и данных, определить правила расчёта, реализовать программу, проверить результаты и предложить развёртывание.
+# Keep every bibliographic entry on one page.
+for prefix, p in slots.items():
+    if re.match(r'^\d+\. ', prefix):
+        pp=props(p,'pPr')
+        if pp.find(q('keepLines')) is None:pp.append(el('keepLines'))
 
-Объект — обслуживание парка серверов; предмет — обработка простоев и сведений о состоянии. Практическая реализация охватывает пакетную обработку учебного JSON, хранение в SQLite и выпуск JSON- и HTML-отчётов. Сетевой сбор телеметрии относится к развитию решения.
+# Existing TOC keeps its native field, hyperlinks and bookmark targets.
+page_file=ROOT/'scripts/report_pages.json'
+pages=json.loads(page_file.read_text()) if page_file.exists() else {}
+for p in body.findall('.//w:sdtContent/w:p',NS):
+    hyperlink=p.find(q('hyperlink'))
+    if hyperlink is None:continue
+    instr=hyperlink.find('.//w:instrText',NS)
+    texts=hyperlink.findall('.//w:t',NS)
+    if instr is None or 'PAGEREF' not in (instr.text or '') or not texts:continue
+    label=''.join(t.text or '' for t in texts[:-1])
+    if label in pages:texts[-1].text=str(pages[label])
 
-Индивидуально выполнены модели, программа, тесты, SQL-запросы, контроль версий и проверка резервной копии. Практикумы БФТ не выполнялись; соответствующие подразделы раскрывают применимость технологий. Все серверы, простои и измерения в примере учебные.''')
-
-heading('1 ИССЛЕДОВАТЕЛЬСКИЙ ЭТАП')
-heading('1.1 Предметная область и постановка задачи',2)
-paragraphs('''В качестве объекта обследования выбрана учебная организация «ИнфраСервис», оказывающая услуги сопровождения вычислительных систем. Название условное и не обозначает конкретное юридическое лицо. Её услуги включают контроль серверов, первичную диагностику, согласование плановых работ и подготовку отчётов заказчику. Основной процесс ограничен обслуживанием серверной инфраструктуры после её ввода в эксплуатацию.
-
-Инициатором процесса выступает поступление измерения, сообщения о нарушении или плановая проверка. Дежурный администратор принимает сведения, сопоставляет их с реестром узлов и правилами обслуживания, определяет необходимость реакции. Ответственный специалист уточняет причину, выполняет разрешённые работы и подтверждает восстановление. Владелец сервиса утверждает целевой уровень доступности и перечень исключений. Характеристики процесса приведены в Таблице 1.1.''')
-table('Таблица 1.1 — Характеристики процесса обслуживания',['Характеристика','Содержание'],[
-('Цель','Поддерживать наблюдаемость и своевременно выявлять нарушения сервисных проверок.'),
-('Вход','Реестр серверов, измерения, интервалы отказов, окна обслуживания, целевые SLO.'),
-('Выход','Проверенные данные, очередь отклонений и отчёт о доступности.'),
-('Участники','Дежурный администратор, ответственный специалист, владелец сервиса.'),
-('Начало и окончание','Получение снимка или начало проверки; выпуск отчёта и передача подтверждённых отклонений.'),
-('Операции','Проверка данных, сопоставление записей, расчёт, анализ приоритета, подтверждение решения.'),
-('Ограничения','Единая временная шкала, неполнота телеметрии, запрет двойного учёта интервалов.'),
-('Критерии качества','Воспроизводимость расчёта, объяснимость приоритета, сохранность исходных сведений.')],[4.3,12.7])
-paragraphs('''В проекте приняты три учебных узла: сервер приложений app-01, сервер данных db-01 и резервный сервер backup-01. Для каждого задана одна проверка; модель допускает несколько проверок на одном сервере. Проверка доступности API характеризует прикладной интерфейс, проверка БД — возможность соединения, проверка резервирования — состояние соответствующей службы. Доступность узла и доступность прикладного сервиса не считаются тождественными.
-
-Функциональные требования включают загрузку структурированного снимка, проверку идентификаторов и времени, объединение простоев, учёт согласованных исключений, определение границ доступности при неполных данных и выпуск отчёта с причинами приоритета. Нефункциональные требования — запуск без внешних библиотек, отсутствие реальных секретов в примере, повторяемость результата и пригодность вычислительного ядра для модульного тестирования. Изменение производственных систем в границы компонента не входит.''')
-heading('1.2 Технический контекст выбранной темы',2)
-paragraphs('''Для профиля ИСППР основное внимание уделяется переходу от событий к обоснованному решению. Исходными данными служат границы отчётного периода, принадлежность проверки серверу, критичность, целевой SLO, интервалы отказа и обслуживания, периоды неизвестного состояния, а также точечные измерения CPU и памяти. Результат представляет собой очередь проверок с объяснением, почему объект требует внимания.
-
-В перспективной инфраструктуре отдельный коллектор получает метрики и результаты проверок. Средства мониторинга формируют события, после чего адаптер переводит их в согласованный входной формат анализатора. Например, в Prometheus правила оповещения и управление уведомлениями через Alertmanager разделены [3]. В проекте это разделение использовано как ориентир архитектуры; подключение к Prometheus в текущем компоненте не реализовано.
-
-Автоматизация применима к валидации записей, устранению повторного временного учёта, вычислению показателей и первичному ранжированию. Человеческое решение остаётся необходимым для подтверждения инцидента, выбора причины, утверждения планового исключения и разрешения восстановительных действий. Порог загрузки сам по себе не доказывает отказ: CPU в 92 % при успешной проверке создаёт рекомендацию P2, но не основание автоматически перезапускать сервер.''')
-heading('1.3 Источники и профессиональная среда',2)
-paragraphs('''Подбор источников ориентирован на первичную документацию и русскоязычные материалы. Документация Zabbix использована для различения мониторинга услуг, фактического индикатора и целевого уровня обслуживания [2]. Документация Prometheus уточняет разделение оповещений и уведомлений [3]. Русскоязычная документация PostgreSQL объясняет атомарность транзакций: последовательность изменений должна фиксироваться или отменяться целиком [4]. Эти положения применимы к согласованному сохранению снимка данных.
-
-Для управления версиями использованы базовые операции Git: создание репозитория, просмотр состояния, подготовка изменений, фиксация и просмотр истории. Русскоязычная книга Pro Git описывает различие рабочего каталога, индекса и зафиксированного состояния [5]. В проекте исходный компонент и тесты зафиксированы коммитом a356977, модели и конфигурации — коммитом 9c26fc0. Реальная история приведена в Приложении А и файле evidence/git_log.txt. Удалённый репозиторий не создавался.
-
-Исторический контекст связывает развитие эксплуатации серверов с распространением распределённых сетей. В России рубеж 1990-х годов отмечен развитием сетевых связей и инфраструктуры Релком; хронология Виртуального компьютерного музея фиксирует события этого периода [6]. Распределение вычислений между организациями увеличило значение удалённой диагностики и согласованного учёта состояния. Это историческая предпосылка, а не количественная оценка влияния мониторинга.
-
-В мировом развитии стандартизация сетевого управления представлена, в частности, RFC 1157, опубликованным в 1990 году и описывающим SNMP [7]. Документ использован как иностранный историко-технический источник; реализация SNMP в данном проекте не требуется. Современный учебный компонент продолжает общую идею отделения управляемого объекта от средств наблюдения, но работает с подготовленным снимком вместо сетевого опроса. Более ранние исторические и нормативные материалы использованы по назначению; технические решения опираются на действующую документацию.
-
-Рабочая среда индивидуальной части — macOS, Python 3.12 и SQLite из стандартной библиотеки. Программа использует pathlib, datetime, json, sqlite3, argparse и unittest; отдельный файл сторонних зависимостей для запуска не нужен. Команда python3 -m monitoring --input data/demo.json создаёт результаты, а python3 -m unittest discover -s tests -v проверяет ядро. Версии среды и фактический вывод команд сохранены в evidence/verification.txt.''')
-heading('1.4 Применимость DevOps и Linux',2)
-paragraphs('''DevOps полезен согласованностью кода, конфигурации и проверок: одинаковый снимок должен давать одинаковый результат после переноса. Linux выбран как целевая среда благодаря служебным учётным записям, systemd и разграничению прав. Файлы analyzer.service и analyzer.timer задают предлагаемый запуск от отдельного пользователя. Практикум БФТ по Linux не выполнялся; фактические локальные проверки относятся к macOS и приведены в Приложении А.''')
-
-heading('2 АНАЛИТИЧЕСКИЙ ЭТАП')
-heading('2.1 Модель бизнес процесса и анализ работы',2)
-paragraphs('''Исходное состояние представлено учебной моделью AS-IS, а не результатом обследования действующей организации. Модель использует начальное и конечное события, задачи, исключающую развилку и дорожки ролей в соответствии с назначением BPMN [8]. Дежурный открывает журналы, проверяет узлы и вручную сопоставляет сообщения. При отклонении сведения передаются ответственному специалисту, после работ результат возвращается в общую таблицу. Модель показана на Рисунке 2.1; редактируемый исходник diagrams/bpmn_as_is.bpmn включён в проект.''')
-figure('bpmn_as_is.png','Рисунок 2.1 — Учебная модель процесса AS-IS')
-paragraphs('''Главные ограничения исходного процесса — неодинаковое представление времени, повторный учёт пересекающихся сообщений, смешение плановых и аварийных интервалов и зависимость отчёта от ручной обработки. Дополнительный риск возникает, если отсутствие записей приравнивается к нормальной работе. Отчёт в таблице также затрудняет воспроизведение правила приоритета: без сохранённого входа сложно объяснить, почему одна проверка рассмотрена раньше другой.
-
-Для автоматизации выделены четыре операции: проверка структуры входа; нормализация и объединение интервалов; вычисление доступности и неопределённости; выпуск ранжированной сводки. Согласование исключений, диагностика причины и подтверждение результата остаются ручными действиями. Такое разделение соответствует роли системы поддержки решений: компонент делает расчёт прозрачным, а администратор отвечает за последствия вмешательства.''')
-heading('2.2 Информационные потоки и модель данных',2)
-paragraphs('''Логическая ER-модель представлена на Рисунке 2.2. Сущность server хранит идентификатор, наименование и зону сервера. Сущность service_check описывает контролируемую функцию, её критичность и SLO; внешний ключ server_id связывает её с сервером. Один сервер связан со многими проверками, а каждая проверка принадлежит ровно одному серверу. Интервалы и измерения относятся к конкретной проверке; их списки могут быть пустыми.''')
-figure('er.png','Рисунок 2.2 — Логическая модель данных')
-paragraphs('''Сущность interval содержит начало, окончание и вид интервала: отказ, обслуживание или неизвестное состояние. Незакрытый интервал имеет пустое окончание и при расчёте ограничивается концом периода. Сущность observation хранит время точечного измерения, статус и проценты загрузки ресурсов. Связи service_check с interval и observation имеют кратность один ко многим, с возможностью отсутствия дочерних записей. Сущность result связана с проверкой как один к нулю или одному и представляет производный результат текущего снимка.
-
-Сущность run хранит период и исходный JSON. В локальной реализации один файл БД представляет один снимок, поэтому отдельный внешний ключ run_id в каждой строке не требуется. При многопериодном хранении это ограничение нужно снять добавлением идентификатора запуска и составных ключей результатов. В логической модели нет связи многие ко многим: зависимость бизнес-сервиса от нескольких проверок потребовала бы отдельной сущности, но не включена в границы компонента.
-
-Потоки данных показаны на Рисунке 2.3. Внешний источник предоставляет учебный JSON, администратор задаёт правила и согласованные окна. Процесс анализа читает вход, сохраняет согласованный снимок в SQLite и выпускает файлы JSON и HTML. Администратор читает результат и принимает решение. Это конкретизация информационных потоков уровня 0 для реализованной пакетной обработки.''')
-figure('dfd.png','Рисунок 2.3 — Схема информационных потоков')
-paragraphs('''На учебных данных фактически выполнены соединение таблиц server и service_check, группировка интервалов по виду и транзакционный откат изменения цели. Запрос SELECT s.id, c.name, c.slo FROM server s JOIN service_check c ON c.server_id=s.id возвращает три строки. Агрегация interval даёт четыре исходных записи отказа, одно окно обслуживания и один неизвестный интервал; четыре записи не равны четырём независимым простоям, поскольку две из них пересекаются.
-
-Для проверки изменения данных выполнены BEGIN, UPDATE цели database до 99,95 %, контрольный SELECT и ROLLBACK. После отката запрос возвращает исходные 99,9 %. Проверка PRAGMA integrity_check возвращает ok; проверка внешних ключей не выявляет нарушений. Полные SQL-команды и результаты приведены в Приложении Б и evidence/sql_results.txt. Физическая модель БД не является самостоятельным требованием работы; SQL-структуры приложены для воспроизводимости реализации.''')
-heading('2.3 Инструменты анализа и инженерный расчёт',2)
-paragraphs('''Управление конфигурацией обеспечено хранением кода и входного JSON в Git, отделением неизменяемого примера от выходных файлов и явным заданием параметров CLI. Входной контракт требует временные метки с часовым поясом и приводит их к UTC. Параметры SLO и критичности находятся в данных, а не скрываются в интерфейсе. Результат включает причины приоритета; это позволяет проверить рекомендацию по исходному снимку.
-
-Ценностно-этический аспект варианта — ответственность администратора и защита данных. Мониторинг необходим для своевременной реакции, но чрезмерный сбор журналов может раскрывать техническую структуру и сведения о пользователях. В случае обработки персональных данных статья 19 Федерального закона № 152-ФЗ устанавливает обязанность принимать меры их защиты [9]. В учебном наборе использованы только условные идентификаторы; секреты, адреса пользователей и содержимое запросов не собираются.
-
-Проектные меры включают минимизацию полей, отдельную служебную учётную запись, ограничение доступа к отчётам, аудит изменения окон обслуживания и согласование действий с владельцем сервиса. Неизвестное состояние не скрывается, а объясняется администратору. Приоритет не используется для автоматической оценки работы сотрудника: на число инцидентов влияют нагрузка и качество наблюдения. В коммуникации с заказчиком следует указывать период, объект измерения, исключения и неопределённость, иначе один процент создаёт ложное впечатление точности.
-
-Назначенный инженерный расчёт — оценка доступности сервиса по простоям. Рассматривается проверка API за учебный период с 1 сентября 2026 года 00:00 UTC до 1 октября 2026 года 00:00 UTC. Длительность периода составляет 30 суток, или 43 200 мин. Учебная цель SLO равна 99,9 %. Исходные интервалы представлены в Таблице 2.1. Это заданные исходные данные, а не фактическая статистика эксплуатации.''')
-table('Таблица 2.1 — Интервалы для контрольного расчёта API',['Событие','Начало UTC','Окончание UTC','Мин'],[
-('Отказ 1','05.09.2026 10:00','05.09.2026 10:40','40'),
-('Отказ 2','05.09.2026 10:20','05.09.2026 11:00','40'),
-('Отказ 3','12.09.2026 02:00','12.09.2026 03:30','90'),
-('Обслуживание','12.09.2026 02:00','12.09.2026 03:00','60')],[4.0,5.1,5.1,2.8])
-paragraphs('''Первые два отказа перекрываются на 20 мин, поэтому их объединение длится 60 мин. Вместе с третьим интервалом полный наблюдаемый простой равен 150 мин. Простое сложение 40, 40 и 90 дало бы ошибочные 170 мин. Из третьего отказа 60 мин попадают в согласованное окно обслуживания; после его исключения учитываемый простой составляет 90 мин.
-
-Принято следующее допущение: согласованное обслуживание исключается из длительности обязательного предоставления услуги и одновременно из простоев. Это учебное правило должно быть заранее согласовано, а не выбрано после получения неудобного результата. Неизвестных периодов у проверки API нет; полнота журнала принимается входным контрактом. Доступность рассчитывается по формулам (2.1)–(2.3).''')
-equation(['Tэфф = T − M'],'2.1')
-p('где Tэфф — учитываемый период, мин;',False)
-p('T — полный период наблюдения, мин;',False)
-p('M — длительность объединения исключённых окон, мин.',False)
-equation(['A = ',('Tэфф − D','Tэфф'),' × 100 %'],'2.2')
-p('где A — фактическая доступность проверки, %;',False)
-p('D — длительность объединения отказов вне исключённых окон, мин.',False)
-equation(['Dдоп = Tэфф × (1 − SLO / 100)'],'2.3')
-p('где Dдоп — допустимый простой за учитываемый период, мин;',False)
-p('SLO — целевая доступность, %. ',False)
-paragraphs('''После подстановки исходных данных учитываемый период составляет 43 140 мин. Доступность равна отношению 43 050 мин работоспособности к 43 140 мин, умноженному на 100 %, то есть 99,7913769 %. Допустимый простой при SLO 99,9 % равен 43,14 мин. Превышение бюджета составляет 90 мин минус 43,14 мин, то есть 46,86 мин. Следовательно, заданная цель на учебном наборе не достигнута. Политика исключений существенно влияет на показатель: без исключения планового обслуживания доступность равна 99,6527778 %.
-
-Если часть периода неизвестна, единственное число не выдаётся. Нижняя граница считает неизвестное время недоступным, верхняя допускает его работоспособность; подтверждённый отказ при пересечении имеет приоритет. Для backup-01 неизвестны 180 мин из 43 200 мин, подтверждённых отказов нет, поэтому границы равны 99,58333 и 100 %. Среднее этих границ не объявляется измеренной доступностью. Чувствительность результата требует улучшения полноты наблюдения до управленческого вывода.
-
-При интервале опроса 60 с границы каждого отказа могут быть определены с ошибкой порядка одного интервала с каждой стороны. Для двух объединённых эпизодов консервативная оценка погрешности продолжительности составляет до 4 мин, а показателя — около 0,0093 процентного пункта. Эта оценка относится к предложенному будущему коллектору; в текущем примере границы заданы явно. Даже такая неопределённость не перекрывает превышение бюджета 46,86 мин.''')
-heading('2.4 Управление разработкой и PostgreSQL',2)
-paragraphs('''Для индивидуального решения применимы разделение окружений разработки и эксплуатации, автоматический запуск тестов до сборки и фиксация конфигурации вместе с кодом. Подготовленный Makefile объединяет проверки и демонстрацию, но облачный CI/CD не развёрнут. Транзакционная запись нужна, чтобы реестр, интервалы и результат не оказались частично обновлены. При развитии проекта PostgreSQL позволяет вынести учёт в отдельную СУБД; перенос потребует драйвера хранения и интеграционных тестов, а не только замены имени файла.
-
-Практикум БФТ по PostgreSQL не выполнялся. Индивидуальные SQL-упражнения выполнены на SQLite и описаны в п. 2.2. Попытка создать отдельный локальный кластер PostgreSQL была остановлена ограничением среды на создание shared memory; успешный запуск PostgreSQL не заявляется. Файл sql/postgresql_proposal.sql содержит проект структуры для последующей проверки на отдельном стенде.''')
-
-heading('3 ОРГАНИЗАЦИОННЫЙ ЭТАП')
-heading('3.1 Автоматизация и организация разработки',2)
-paragraphs('''Разработка организована в локальном репозитории уп_проект. Вычислительное ядро отделено от сохранения и представления: monitoring/core.py содержит правила интервалов, storage.py — запись согласованного снимка, __main__.py — CLI и HTML. Учебный вход находится в data/demo.json, контрольные случаи — в tests/test_monitoring.py. Такое разделение позволяет проверять расчёт без запуска инфраструктурных сервисов.
-
-Реально применённые средства автоматизации — unittest, сценарий scripts/verify.py, программная загрузка SQLite и генераторы схем и документа. Makefile задаёт цели test, demo и check. Сценарий verify.py повторяет команды запуска, сохраняет их вывод, выполняет SQL и проверяет резервную копию. Выполнение SQL и сохранение снимка используют транзакции; повторный импорт заменяет предыдущий снимок, не создавая дубликаты результата.''')
-table('Таблица 3.1 — Структура и статус материалов',['Каталог или файл','Назначение','Статус'],[
-('monitoring/','Расчёт, хранилище и CLI','Выполнено и проверено'),
-('data/, tests/','Учебные данные и тесты','Выполнено и проверено'),
-('results/, evidence/','Результаты и протоколы','Сформированы запуском'),
-('diagrams/','Пять схем, SVG, BPMN','Подготовлены'),
-('sql/demo.sql','Запросы SQLite','Выполнены'),
-('sql/postgresql_proposal.sql','Проект переноса структуры','Не запускался на PostgreSQL'),
-('Dockerfile, compose.yaml','Контейнер пакетного расчёта','Подготовлены'),
-('deploy/','systemd, Ansible, примеры мониторинга','Проект развёртывания')],[5.0,7.4,4.6])
-paragraphs('''Контроль версий подтверждён реальными коммитами: a356977 фиксирует анализатор и тесты, 9c26fc0 — модели и проект развёртывания. Изменения после них включают пояснения, проверку резервной копии и отчёт. Файлы Python-кэша и SQLite исключены из отслеживания, поскольку воспроизводятся из входного JSON. В комплект передаётся локальная история; публикация во внешнем сервисе не выполнялась.
-
-Результаты индивидуальной работы разграничены с мероприятиями партнёра. Реализация тестов и конфигураций подтверждает работу над проектом, но не участие в практикумах БФТ. Для будущей командной разработки предлагается правило: изменение алгоритма сопровождается контрольным примером, а изменение политики обслуживания — согласованием с владельцем сервиса. Это организационное предложение, а не описание состоявшегося командного процесса.''')
-heading('3.2 Разработка и тестирование компонента',2)
-paragraphs('''Компонент предназначен для пакетного анализа состояния сервисных проверок парка серверов. Вход — JSON-снимок с реестром и временными интервалами. Выход — report.json с вычислениями, dashboard.html с читаемой сводкой и monitoring.sqlite3 со снимком данных. Пример содержит три сервера, три проверки, четыре исходные записи отказа, одно плановое окно и один интервал неизвестного состояния. Программа не обращается к серверам по сети.
-
-Алгоритм начинается с проверки периода, ссылок на серверы, уникальности идентификаторов и допустимости чисел. Метки времени приводятся к UTC; время без часового пояса отклоняется. Каждый интервал ограничивается отчётным окном, затем интервалы одного вида сортируются и объединяются. Для n интервалов сортировка имеет порядок n log n; последующее вычитание нескольких наборов в текущей простой реализации в худшем случае квадратично. Для небольшого учебного снимка это приемлемо; большой поток требует линейного прохода по объединённым границам.
-
-Далее из полного периода и интервалов отказа удаляются окна обслуживания. Из неизвестного времени дополнительно удаляется уже подтверждённый отказ. Если неизвестного времени не осталось, вычисляется одно значение доступности; иначе — диапазон. Последнее точечное измерение выбирается по времени, а его свежесть проверяется относительно конца отчётного периода. Это позволяет воспроизвести исторический расчёт без зависимости от текущих часов машины.
-
-Правила приоритета заданы явно. P1 получает критичная проверка со свежим отказом. P2 назначается при ином отклонении: неизвестном или устаревшем состоянии, нижней границе ниже SLO либо загрузке CPU или памяти не менее 90 %. P3 соответствует свежей успешной проверке без перечисленных отклонений. Весь исключённый период получает N/A. Причины сохраняются списком в JSON и текстом в HTML; исправление системы автоматически не запускается.''')
-code('Листинг 3.1 — Запуск компонента и тестов','''python3 -m monitoring --input data/demo.json
-python3 -m unittest discover -s tests -v
-python3 scripts/verify.py''')
-paragraphs('''Тестирование выполнено на локальной среде. Все 16 тестов завершились успешно. Набор проверяет не только контрольный процент, но и случаи, в которых простое суммирование или доверие последней записи дали бы ошибку. Основные группы приведены в Таблице 3.2, полный фактический протокол — в Приложении В и evidence/verification.txt.''')
-table('Таблица 3.2 — Проверки программного компонента',['Группа','Ожидаемое поведение','Фактический итог'],[
-('Контрольный пример','150 мин до исключений, 90 мин после; 99,79138 %','Пройдено'),
-('Нет отказов','Доступность 100 % при полном наблюдении','Пройдено'),
-('Повторы и пересечения','Повторные интервалы не увеличивают длительность','Пройдено'),
-('Границы периода','Внешние части интервалов отсекаются','Пройдено'),
-('Незакрытый отказ','Конец ограничивается отчётным периодом','Пройдено'),
-('Неизвестные периоды','Диапазон вместо ложного точного процента','Пройдено'),
-('Полное обслуживание','N/A без деления на ноль','Пройдено'),
-('Часовые пояса','Эквивалентные метки дают одинаковый результат','Пройдено'),
-('Приоритет и свежесть','P1 для свежего критичного отказа; unknown для старого','Пройдено'),
-('Некорректный вход','Отклонены ошибочные даты, ссылки и числа','Пройдено'),
-('Хранилище и HTML','Нет повторов, целостность БД, экранирование текста','Пройдено'),
-('CLI','Созданы JSON, HTML и SQLite, код завершения 0','Пройдено')],[4.0,10.0,3.0])
-paragraphs('''Фактический демонстрационный вывод: api — P2, доступность 99,79138 %, простой 90 мин; database — P3, 99,95370 %, простой 20 мин; backup — P2, доступность неопределённа, подтверждённый простой 0 мин. У API сохраняется успешное последнее измерение, но нарушена цель за период и высока загрузка CPU. У backup отсутствует свежее измерение и известен пробел наблюдения; это требует проверки канала, а не вывода об исправности.
-
-Тест восстановления создаёт резервную копию через SQLite Backup API, затем открывает отдельный файл и проверяет целостность и наличие трёх проверок. Получен результат integrity_check=ok, service_check rows=3. Это подтверждает восстановимость учебного локального снимка; скорость восстановления при производственном объёме данных не измерялась. Интерфейс сводки представлен в файле results/dashboard.html, который открывается обычным браузером без сервера.''')
-heading('3.3 Взаимодействие и профессиональное развитие',2)
-paragraphs('''Командное обсуждение и внешнее рецензирование результатов в рамках представленных материалов не проводились. Поэтому не приводятся вымышленные участники, замечания или согласования. В ходе индивидуальной проверки уточнены правила объединения интервалов, обработки неизвестного состояния и отделения последних измерений от истории доступности; эти решения зафиксированы в коде и контрольных случаях. Они не заменяют оценку руководителя практики.
-
-Для аналогичного решения в организации необходимы роли владельца сервиса, системного администратора, разработчика, инженера по данным и специалиста по безопасности. Владелец задаёт цель и исключения; администратор проверяет обоснования и подтверждает действия; разработчик отвечает за алгоритм и тесты; инженер по данным обеспечивает корректный контракт событий; специалист по безопасности согласует сбор, хранение и доступ. В небольшом коллективе роли могут совмещаться, но ответственность за исключение простоя должна быть определена отдельно.
-
-Направления профессионального развития включают практику Linux, моделирование BPMN, настройку мониторинга, транзакции PostgreSQL и проверку восстановления. Перед внедрением полезно провести рецензию контрольного набора: один участник готовит интервалы с известным ответом, другой независимо проверяет результат и объяснение. Формат предлагаемого обсуждения — короткая демонстрация сценария, список замечаний в задаче и повторная проверка после изменения. Фактическое проведение такого обсуждения остаётся отдельным мероприятием.''')
-heading('3.4 Инфраструктурные средства и автоматизация',2)
-paragraphs('''Для последующего переноса подготовлен Dockerfile: базовый образ Python, копирование кода и данных, отдельный непривилегированный пользователь и запуск пакетного расчёта. compose.yaml задаёт том результатов, файловую систему только для чтения, удаление дополнительных capabilities и отсутствие сетевого доступа. Это подходит для обработки заранее предоставленного снимка. Docker daemon на машине не был доступен, поэтому сборка и запуск контейнера не заявляются как проверенные результаты.
-
-Для Linux подготовлены служба и таймер systemd, а также Ansible playbook. Служба запускает анализатор от пользователя monitor и разрешает запись в выделенный каталог. Таймер запускает обработку каждые пять минут, но не создаёт новые данные: без адаптера он повторно анализирует прежний снимок. Playbook описывает установку Python, создание пользователя и каталогов, копирование проекта и активацию таймера. Конфигурации требуют отдельной проверки на целевом стенде; виртуальная машина и Ansible в этой работе не запускались.
-
-Подход Infrastructure as Code применим к воспроизводимому описанию пользователя, каталогов и расписания. Мониторинг самого анализатора должен включать код завершения, возраст последнего успешного отчёта и доступность хранилища. Consul и etcd могут быть полезны в распределённых системах для согласования конфигурации, но для одного пакетного процесса их введение не обосновано. Практикумы БФТ по виртуализации, Docker и Ansible не выполнялись. Фрагменты подготовленных файлов приведены в Приложении Г как проект, а не протокол занятия.''')
-
-heading('4 ПРОЕКТНЫЙ ЭТАП')
-heading('4.1 Предлагаемое улучшение процесса',2)
-paragraphs('''Модель TO-BE описывает предлагаемое изменение учебного процесса. В отличие от AS-IS, проверка снимка, объединение интервалов, расчёт доступности и первичная сводка выполняются программно. При наличии отклонения администратор получает объяснение и подтверждает приоритет, затем специалист диагностирует причину и уточняет журнал после восстановления. Предлагаемая модель показана на Рисунке 4.1; файл diagrams/bpmn_to_be.bpmn позволяет её редактировать.''')
-figure('bpmn_to_be.png','Рисунок 4.1 — Предлагаемая модель процесса TO-BE')
-paragraphs('''Изменяются информационные потоки: вместо ручного переноса чисел из журналов вводится единый структурированный снимок, а итоговая таблица формируется программой. Исходный JSON сохраняется вместе с периодом, поэтому расчёт можно повторить. Решение о восстановительных действиях не выводится автоматически из процента доступности. Процесс реализован частично: программная обработка проверена локально, передача реальных событий и организационное сопровождение остаются проектом.
-
-Ожидаемое улучшение — снижение риска повторного учёта простоев и непоследовательного применения исключений. Количественное сокращение времени работы администратора не заявляется: сравнительное наблюдение AS-IS и TO-BE на рабочем процессе не проводилось. Критерии будущего пилота — воспроизводимость показателя на контрольных интервалах, доля отклонённых неполных записей, возраст данных и время подготовки отчёта.''')
-table('Таблица 4.1 — Изменения процесса',['Операция','AS-IS','TO-BE'],[
-('Сопоставление записей','Ручное чтение журналов','Валидация ссылок и времени'),
-('Учёт простоев','Риск суммирования повторов','Объединение и отсечение интервалов'),
-('Плановые работы','Неодинаковое применение исключений','Единое правило исключения времени'),
-('Недостаток данных','Может остаться незамеченным','Явные границы и причина приоритета'),
-('Решение о действиях','Ручное','Ручное с объяснимой поддержкой'),
-('Отчёт','Общая таблица','JSON, HTML и сохранённый снимок')],[4.1,6.3,6.6])
-heading('4.2 Программная инфраструктура и развёртывание',2)
-paragraphs('''Компонентная схема для профиля ИСППР приведена на Рисунке 4.2. Верхняя часть отражает фактически проверенную цепочку: учебный JSON, Python-анализатор, SQLite и файлы результатов. Нижняя часть показывает предлагаемое развитие: источники метрик, Prometheus, уведомления, адаптер событий и отдельное долговременное хранилище. Связи нижней части не обозначают существующие интеграции.''')
-figure('architecture.png','Рисунок 4.2 — Компоненты проверенного и предлагаемого решения')
-paragraphs('''В минимальном варианте развёртывания один Linux-узел запускает пакетный анализатор через systemd либо одноразовый контейнер. Код и исходная конфигурация доступны только для чтения, результаты записываются в выделенный каталог или том. Управление приложением состоит из запуска по расписанию, контроля завершения и сохранения предыдущего успешного результата при ошибке. Для реального обновления нужен адаптер, который получает события, строит интервалы отсутствия наблюдения и атомарно заменяет входной снимок.
-
-Мониторинг решения должен разделять недоступность экспортера, прикладной функции и канала наблюдения. В подготовленном примере Prometheus правило up == 0 означает отсутствие успешного опроса exporter, но не доказывает отказ бизнес-сервиса. Для API нужна отдельная синтетическая проверка, а для БД — проверка соответствующей операции. Также требуется контролировать возраст отчёта, место на диске и факт резервного копирования; endpoint /metrics у текущего анализатора отсутствует.
-
-Хранение в локальном стенде организовано в SQLite, причём один файл соответствует одному снимку. Для многопользовательского сервиса предлагается PostgreSQL с таблицами проверок, интервалов, измерений и запусков. Адаптер хранения пока не реализован. Перенос требует внешних ключей, миграций, ограничений временных интервалов, контроля конкурентного обновления и интеграционных тестов. Исходные JSON следует сохранять с идентификатором запуска, чтобы не терять возможность пересчёта.
-
-Резервирование локального варианта проверено через SQLite Backup API. Для перспективного PostgreSQL документация описывает логическую выгрузку pg_dump и восстановление из неё [10]. Предлагается ежедневная копия на отдельный носитель и регулярное пробное восстановление в отдельной базе. Целевые RPO 24 часа и RTO 2 часа являются проектными требованиями и не подтверждены измерениями. Копия на том же диске защищает от ошибочного изменения, но не от потери носителя.
-
-Публикацию HTML предполагается ограничить внутренним сегментом и доступом через проверенный механизм аутентификации. В учебной версии файл открывается локально, сетевой интерфейс отсутствует. Для нескольких экземпляров пакетного анализатора нельзя независимо записывать один и тот же снимок без координации. Балансировка запросов нужна только при появлении отдельного веб-сервиса; для текущего вычисления она не используется. Производственный прокси, TLS и отказоустойчивый кластер остаются за рамками выполненной части.''')
-heading('4.3 Обоснование решения и итоговые выводы',2)
-paragraphs('''Выбор Python обоснован наличием средств работы с JSON, временем, SQLite и тестами в стандартной библиотеке. Небольшой пакетный компонент можно запустить без установки сторонних пакетов, а вычисления отделить от интерфейса. SQLite соответствует одному локальному процессу и учебному объёму; PostgreSQL предпочтителен при одновременной работе нескольких пользователей и отдельном сервере данных. Это выбор по условиям эксплуатации, а не утверждение о превосходстве одной СУБД во всех случаях.''')
-table('Таблица 4.2 — Сопоставление вариантов хранения',['Критерий','SQLite в стенде','PostgreSQL в развитии'],[
-('Запуск','Встроен в Python, один локальный файл','Отдельный сервер и настройки доступа'),
-('Сценарий','Один пакетный снимок','Конкурентный многопользовательский учёт'),
-('Восстановление','Проверено Backup API на 3 проверках','Предлагаются pg_dump и пробное восстановление'),
-('Издержки','Небольшое сопровождение','Нужны администрирование и миграции'),
-('Готовность','Программная интеграция проверена','Требуется адаптер и отдельные испытания')],[4.1,6.4,6.5])
-paragraphs('''Историко-социокультурный анализ показывает связь развития сетевой инфраструктуры с необходимостью удалённого наблюдения и согласованных правил управления. Для практической работы важен переход от личного знания администратора к воспроизводимому описанию: формату данных, модели процесса и проверяемому расчёту. При этом автоматизация не устраняет профессиональную ответственность: окна обслуживания, причины инцидентов и допустимые действия требуют человеческого согласования.
-
-Этический результат состоит в прозрачности ограничений данных. Вывод unknown требует проверить наблюдение, а не обвинить специалиста или объявить сервер исправным. В учебном наборе не обрабатываются персональные данные; в реальном решении потребуются минимизация и ограничение доступа. Инженерный расчёт подтверждает нарушение цели API на 46,86 мин по принятому правилу исключений, что обосновывает анализ причин и профилактику повторения, но не выбор конкретной технической меры без диагностики.
-
-Критерии готовности выполненной части достигнуты: компонент запускается, сохраняет результаты, проходит контрольные случаи и восстанавливает учебную копию. Критерии промышленной готовности пока не проверены: нагрузка, сетевые отказы, доступ к хранилищу, сбор живых событий и эксплуатация контейнера. Следующий обоснованный шаг — отдельный Linux-стенд с адаптером реальных событий и независимой проверкой контрольного набора.''')
-heading('4.4 Балансировка и оркестрация',2)
-paragraphs('''Практикум БФТ по балансировке не выполнялся; конфигурация работающего балансировщика и результаты проверки отсутствуют. Для одного пакетного процесса балансировщик не нужен. Если в дальнейшем появится веб-интерфейс с несколькими экземплярами, прокси должен направлять запросы только на готовые экземпляры, а состояние храниться в общей СУБД. Это отдельная проектная задача, которая требует проверки конкурентной записи и поведения при отказе экземпляра.
-
-Репликация PostgreSQL и Patroni оправданы при согласованных требованиях высокой доступности и наличии команды сопровождения. Для учебных трёх проверок они увеличивают число компонентов без подтверждённой необходимости. Kubernetes не требуется для одноразового контейнерного задания; планировщик Linux проще для минимального стенда. Возможность внедрения оркестрации следует оценивать после появления нескольких сервисов, требований к масштабированию и измеренных ограничений.''')
-
-heading('ЗАКЛЮЧЕНИЕ',center=True)
-paragraphs('''В исследовательском этапе определены предметная область варианта 5, границы процесса обслуживания инфраструктуры, участники и требования. Подобраны преимущественно русскоязычные источники, рассмотрены исторические предпосылки удалённого управления и настроен локальный репозиторий. Учебная организация и исходные данные явно отделены от фактической эксплуатации.
-
-В аналитическом этапе построены BPMN AS-IS, логическая ER-модель и схема информационных потоков. Выделены операции, целесообразные для автоматизации, выполнены запросы и транзакционный откат на SQLite. Рассмотрены ответственность администратора и защита данных. Назначенный расчёт доступности выполнен с объединением перекрытий и исключением планового обслуживания: для API получено 99,79138 % при SLO 99,9 %, превышение допустимого простоя составляет 46,86 мин.
-
-В организационном этапе разработан программный компонент Python с сохранением JSON, HTML и снимка SQLite. Все 16 автоматизированных тестов прошли успешно; проверены повторный импорт, внешние ключи, целостность и восстановление резервной копии. Подготовлены материалы развёртывания и фактические протоколы индивидуальной работы. Командное рецензирование и занятия БФТ не заявляются как выполненные.
-
-В проектном этапе предложены BPMN TO-BE и компонентная архитектура развития. Обоснованы локальное использование SQLite и возможный переход на PostgreSQL, определены вариант контейнеризации, контроль состояния и порядок резервирования. Работающий кластер, сетевой сбор метрик и производственное внедрение не входят в подтверждённые результаты. Получены навыки интервального анализа, моделирования данных, тестирования, работы с Git и подготовки воспроизводимого расчёта для поддержки решений администратора.''')
-
-heading('СПИСОК ИСПОЛЬЗОВАННЫХ ИСТОЧНИКОВ',center=True)
-sources=[
-('Общероссийский классификатор видов экономической деятельности ОК 029-2014 (КДЕС Ред. 2). Раздел 62.03','Росстат','https://rosstat.gov.ru/storage/mediabank/VRGUndRA/OKVED.pdf'),
-('Мониторинг услуг : документация Zabbix 7.0','Zabbix','https://www.zabbix.com/documentation/7.0/ru/manual/it_services'),
-('Alerting overview : Prometheus documentation','Prometheus Authors','https://prometheus.io/docs/alerting/latest/overview/'),
-('PostgreSQL 17. 3.4 Транзакции : документация','Postgres Professional','https://postgrespro.ru/docs/postgresql/17/tutorial-transactions'),
-('Чакон С., Штрауб Б. Pro Git. Основы Git. Запись изменений в репозиторий','Git','https://git-scm.com/book/ru/v2/Основы-Git-Запись-изменений-в-репозиторий'),
-('Хронология развития вычислительной техники. 1990–1999 годы','Виртуальный компьютерный музей','https://computer-museum.ru/calendar/11.htm'),
-('Case J., Fedor M., Schoffstall M., Davin J. A Simple Network Management Protocol (SNMP). RFC 1157. May 1990','RFC Editor','https://www.rfc-editor.org/rfc/rfc1157'),
-('Business Process Model and Notation. Version 2.0.2 : specification','Object Management Group','https://www.omg.org/spec/BPMN/2.0.2/'),
-('О персональных данных : Федеральный закон от 27 июля 2006 г. № 152-ФЗ. Статья 19','ГАРАНТ','https://base.garant.ru/12148567/95ef042b11da42ac166eeedeb998f688/'),
-('PostgreSQL 17. 25.1 Выгрузка в SQL : документация','Postgres Professional','https://postgrespro.ru/docs/postgresql/17/backup-dump'),
-]
-for i,(title,publisher,url) in enumerate(sources,1):p(f'{i}. {title} // {publisher} : сайт. — URL: {url} (дата обращения: 25.11.2026). — Текст : электронный.')
-
-heading('ПРИЛОЖЕНИЯ',center=True)
-p('Приложение А — Среда выполнения и контроль версий.')
-p('Приложение Б — Запросы и результаты работы с базой данных.')
-p('Приложение В — Протокол тестирования и контрольный результат.')
-p('Приложение Г — Фрагменты алгоритма и проект развёртывания.')
-p('Полные исходные файлы, редактируемые схемы и протоколы находятся в каталоге проекта уп_проект. Указанные пути относительны его корня. Все приложения дополняют описание результатов в разделах 1–4.')
-
-heading('ПРИЛОЖЕНИЕ А',center=True)
-p('Среда выполнения и контроль версий',False).alignment=WD_ALIGN_PARAGRAPH.CENTER
-p('Проверки выполнены в индивидуальной локальной среде. Приведённые команды и вывод не относятся к практикуму Linux БФТ. Полный протокол: evidence/verification.txt.')
-code('Листинг А.1 — Подтверждение среды','''Python 3.12.14
-OS: Darwin
-python3 -m unittest discover -s tests -v
-Ran 16 tests
-OK''')
-code('Листинг А.2 — Фактические фиксации Git','''git init -b main
-git add monitoring tests data sql Dockerfile compose.yaml Makefile
-git commit
-a356977 Реализован анализ доступности и контрольные тесты
-9c26fc0 Добавлены модели процесса и проект развёртывания''')
-p('Git использовался локально; адрес внешнего репозитория отсутствует. Историю можно просмотреть командой git log --oneline в папке проекта. Сокращённые идентификаторы приведены для реально созданных фиксаций и не заменяют полную историю последующих доработок.')
-
-heading('ПРИЛОЖЕНИЕ Б',center=True)
-p('Запросы и результаты работы с базой данных',False).alignment=WD_ALIGN_PARAGRAPH.CENTER
-code('Листинг Б.1 — Соединение реестра и проверок','''SELECT s.id, c.name, c.slo
-FROM server s JOIN service_check c ON c.server_id=s.id
-ORDER BY s.id;
-app-01    | Прикладной API       | 99.9
-backup-01 | Служба резервирования | 99.5
-db-01     | Соединение с БД       | 99.9''')
-code('Листинг Б.2 — Транзакционный откат','''BEGIN;
-UPDATE service_check SET slo=99.95 WHERE id='database';
-SELECT id,slo FROM service_check WHERE id='database';
--- database | 99.95
-ROLLBACK;
-SELECT id,slo FROM service_check WHERE id='database';
--- database | 99.9
-PRAGMA integrity_check;
--- ok''')
-p('Команды фактически выполнены на SQLite. Полный вывод с исходными SQL-запросами сохранён в evidence/sql_results.txt. Для восстановления использован SQLite Backup API: отдельная копия открыта и проверена, получено integrity_check=ok; число service_check равно 3. Исходник PostgreSQL в sql/postgresql_proposal.sql является проектом и на PostgreSQL не исполнялся.')
-
-heading('ПРИЛОЖЕНИЕ В',center=True)
-p('Протокол тестирования и контрольный результат',False).alignment=WD_ALIGN_PARAGRAPH.CENTER
-test_names=['reference_calculation','no_outages','duplicate_and_overlapping_outages','duplicate_maintenance','clip_both_boundaries','open_interval','unknown_is_not_uptime','unknown_down_overlap','full_maintenance','timezone_equivalence','priority_critical_down','stale_measurement','invalid_inputs','storage_idempotent_and_fk','dashboard_escaping','cli_files']
-code('Листинг В.1 — Фактический итог тестирования','\n'.join('test_'+name+' ... ok' for name in test_names)+'\nRan 16 tests\nOK')
-code('Листинг В.2 — Демонстрационный вывод','''api: P2, A=99.79138%, D=90.00 мин
-backup: P2, A=неопределённость, D=0.00 мин
-database: P3, A=99.95370%, D=20.00 мин''')
-p('Контрольный JSON: results/report.json. Читаемая сводка: results/dashboard.html. В JSON сохранены полный и учитываемый периоды, простой, неизвестное время, SLO, бюджет и причины рекомендации. Для повторения проверки выполнить python3 scripts/verify.py из корня проекта.')
-
-heading('ПРИЛОЖЕНИЕ Г',center=True)
-p('Фрагменты алгоритма и проект развёртывания',False).alignment=WD_ALIGN_PARAGRAPH.CENTER
-code('Листинг Г.1 — Объединение интервалов','''def merge(intervals):
-    result = []
-    for start, end in sorted(intervals):
-        if result and start <= result[-1][1]:
-            result[-1] = (result[-1][0],
-                          max(end, result[-1][1]))
-        else:
-            result.append((start, end))
-    return result''')
-code('Листинг Г.2 — Подготовленный Dockerfile',(ROOT/'Dockerfile').read_text())
-p('Файл описывает одноразовый расчёт. Сборка и запуск Docker не проверены, так как daemon не был доступен. В compose.yaml добавлены ограничения прав и том результатов. Для проверки на отдельном стенде выполнить docker compose config, docker compose build и docker compose run --name fleet-demo analyzer.')
-code('Листинг Г.3 — Проект службы Linux','''[Service]
-Type=oneshot
-User=monitor
-Group=monitor
-WorkingDirectory=/opt/fleet-monitor
-ExecStart=/usr/bin/python3 -m monitoring --input data/demo.json
-NoNewPrivileges=true
-ProtectSystem=strict''')
-p('Листинг Г.3 — сокращённый фрагмент. Полная служба deploy/analyzer.service задаёт выходные пути в /var/lib/fleet-monitor и разрешение записи. Файлы systemd и Ansible не запускались; перед применением необходимо проверить их в отдельном Linux-окружении. Примеры Prometheus не подключают текущий анализатор автоматически: адаптер событий и сетевой сбор относятся к развитию проекта.')
-
-# Настоящее поле TOC с кэшированными строками и закладками.
-page_cache=ROOT/'assets/toc_pages.json'
-if not page_cache.exists():page_cache=TMP/'toc_pages.json'
-pages=json.loads(page_cache.read_text()) if page_cache.exists() else {}
-position=body.index(toc_anchor._p)
-body.remove(toc_anchor._p)
-toc_ps=[]
-for index,(title,level,name) in enumerate(toc_entries):
-    q=doc.add_paragraph(style='Body Text');fmt(q,False,WD_ALIGN_PARAGRAPH.LEFT,14,False,1.15)
-    q.paragraph_format.left_indent=Cm(0 if level==1 else .5)
-    q.paragraph_format.space_after=Pt(3)
-    q.paragraph_format.tab_stops.add_tab_stop(Cm(16.5),__import__('docx').enum.text.WD_TAB_ALIGNMENT.RIGHT,__import__('docx').enum.text.WD_TAB_LEADER.DOTS)
-    r=q.add_run()
-    if index==0:
-        begin=OxmlElement('w:fldChar');begin.set(qn('w:fldCharType'),'begin');r._r.append(begin)
-        instr=OxmlElement('w:instrText');instr.set(qn('xml:space'),'preserve');instr.text=' TOC \\o "1-2" \\h \\z \\u ';r._r.append(instr)
-        sep=OxmlElement('w:fldChar');sep.set(qn('w:fldCharType'),'separate');r._r.append(sep)
-    q.add_run(title+'\t'+str(pages.get(title,'1')))
-    if index==len(toc_entries)-1:
-        r=q.add_run();end=OxmlElement('w:fldChar');end.set(qn('w:fldCharType'),'end');r._r.append(end)
-    body.remove(q._p);body.insert(position+index,q._p);toc_ps.append(q)
-
-doc.save(TMP/'authored.docx')
-# Сохранить неизменённые непрозрачные части исходного шаблона байт в байт.
-editable={'word/document.xml','word/_rels/document.xml.rels','word/settings.xml','[Content_Types].xml'}
-with ZipFile(TEMPLATE) as original,ZipFile(TMP/'authored.docx') as changed,ZipFile(FINAL,'w',ZIP_DEFLATED) as output:
-    for item in changed.infolist():
-        content=changed.read(item.filename)
-        if item.filename in original.namelist() and item.filename not in editable:content=original.read(item.filename)
-        output.writestr(item,content)
-with ZipFile(TEMPLATE) as original,ZipFile(FINAL) as final:
-    preserved=[n for n in original.namelist() if n not in editable]
-    assert all(n in final.namelist() and original.read(n)==final.read(n) for n in preserved)
-(TMP/'report_audit.json').write_text(json.dumps({'template_sha256':sha256(TEMPLATE.read_bytes()).hexdigest(),'preserved_parts':preserved,'toc_entries':toc_entries,'final':str(FINAL)},ensure_ascii=False,indent=2))
-print(FINAL)
+assert [E.tostring(e) for e in list(body)[:49]]==protected, 'Title XML changed'
+assert len(root.findall('.//{http://schemas.openxmlformats.org/officeDocument/2006/math}oMath')) >= 3
+package['word/document.xml']=E.tostring(root,xml_declaration=True,encoding='UTF-8',standalone=True)
+package.update(images)
+with ZipFile(OUTPUT,'w',ZIP_DEFLATED) as z:
+    for name,data in package.items():z.writestr(name,data)
+print(f'Updated {OUTPUT.name}: {len(images)} diagrams; title pages and all other package parts preserved')

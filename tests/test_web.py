@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 
-from monitoring.core import analyze
+from monitoring.application import build_report
 from monitoring.web import MonitoringHandler, prepare_snapshot
 
 
@@ -34,7 +34,7 @@ class QuietHandler(MonitoringHandler):
 class WebTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.report = analyze(json.loads((ROOT / "data/demo.json").read_text()))
+        cls.report = build_report(json.loads((ROOT / "data/demo.json").read_text()))
 
     def request(self, path, method="GET", instance="api1"):
         connection = Connection(f"{method} {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n".encode())
@@ -59,6 +59,8 @@ class WebTests(unittest.TestCase):
         self.assertIn("text/html", headers["Content-Type"])
         self.assertIn("99.79138", body.decode())
         self.assertIn("Состояние парка серверов", body.decode())
+        self.assertIn("План профилактического обслуживания узлов", body.decode())
+        self.assertIn("62.5", body.decode())
 
     def test_health_is_json_and_not_cached(self):
         status, headers, body = self.request("/healthz?probe=1")

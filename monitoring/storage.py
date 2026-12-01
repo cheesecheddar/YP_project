@@ -11,7 +11,8 @@ def save(path, data, report):
         db.execute("PRAGMA foreign_keys = ON")
         db.executescript(schema)
         # Один файл БД представляет один согласованный снимок входных данных.
-        for table in ("result", "observation", "interval", "service_check", "server", "run"):
+        for table in ("maintenance_task", "maintenance_policy", "technician", "planning_window",
+                      "result", "observation", "interval", "service_check", "server", "run"):
             db.execute("DELETE FROM " + table)
         db.executemany("INSERT INTO server VALUES (?, ?, ?)",
                        [(s["id"], s["name"], s["zone"]) for s in data["servers"]])
@@ -27,3 +28,15 @@ def save(path, data, report):
                    (data["window"]["start"],data["window"]["end"],json.dumps(data,ensure_ascii=False)))
         db.executemany("INSERT INTO result(check_id,payload) VALUES (?,?)",
                        [(r["check_id"],json.dumps(r,ensure_ascii=False)) for r in report["results"]])
+        if "planning" in data:
+            config = data["planning"]
+            db.executemany("INSERT INTO maintenance_policy VALUES (?,?,?,?)",
+                           [(p['server_id'],p['last_service_at'],p['interval_days'],p['duration_minutes']) for p in config['policies']])
+            db.executemany("INSERT INTO technician VALUES (?)",[(t,) for t in config['technicians']])
+            db.executemany("INSERT INTO planning_window VALUES (?,?,?)",
+                           [(w['id'],w['start'],w['end']) for w in config['windows']])
+        for task in report.get('maintenance_plan',{}).get('tasks',[]):
+            db.execute("INSERT INTO maintenance_task VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                       (task['id'],task['server_id'],task['due_at'],task['duration_minutes'],task['status'],task['rank'],
+                        task['window_id'],task['technician_id'],task['proposed_start'],task['proposed_end'],1,
+                        json.dumps(task['reasons'],ensure_ascii=False)))

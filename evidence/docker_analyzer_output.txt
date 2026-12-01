@@ -1,3 +1,7 @@
+План профилактики: предложено=2, загрузка=62.5%
+app-01: proposed, start=2026-10-01T22:00:00Z, duration=90 мин
+db-01: proposed, start=2026-10-02T22:00:00Z, duration=60 мин
+backup-01: needs_data, start=—, duration=45 мин
 api: P2, A=99.79138%, D=90.00 мин
 backup: P2, A=неопределённость, D=0.00 мин
 database: P3, A=99.95370%, D=20.00 мин

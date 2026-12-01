@@ -1,8 +1,10 @@
 {
-  "started_at": "2026-11-30T13:00:40.417047+00:00",
+  "started_at": "2026-12-01T16:02:54.894702+00:00",
   "passed": true,
   "checks": {
     "docker_analyzer": true,
+    "maintenance_planning": true,
+    "linux_commands": true,
     "ansible_template_and_idempotence": true,
     "round_robin": true,
     "failover": true,
@@ -15,32 +17,32 @@
         {
           "status": 200,
           "instance": "api2",
-          "upstream": "172.18.0.2:8000"
+          "upstream": "172.18.0.3:8000"
         },
         {
           "status": 200,
           "instance": "api1",
-          "upstream": "172.18.0.3:8000"
+          "upstream": "172.18.0.2:8000"
         },
         {
           "status": 200,
           "instance": "api2",
-          "upstream": "172.18.0.2:8000"
+          "upstream": "172.18.0.3:8000"
         },
         {
           "status": 200,
           "instance": "api1",
-          "upstream": "172.18.0.3:8000"
+          "upstream": "172.18.0.2:8000"
         },
         {
           "status": 200,
           "instance": "api2",
-          "upstream": "172.18.0.2:8000"
+          "upstream": "172.18.0.3:8000"
         },
         {
           "status": 200,
           "instance": "api1",
-          "upstream": "172.18.0.3:8000"
+          "upstream": "172.18.0.2:8000"
         }
       ],
       "counts": {
@@ -53,32 +55,32 @@
         {
           "status": 200,
           "instance": "api2",
-          "upstream": "172.18.0.2:8000"
+          "upstream": "172.18.0.3:8000"
         },
         {
           "status": 200,
           "instance": "api2",
-          "upstream": "172.18.0.3:8000, 172.18.0.2:8000"
+          "upstream": "172.18.0.2:8000, 172.18.0.3:8000"
         },
         {
           "status": 200,
           "instance": "api2",
-          "upstream": "172.18.0.2:8000"
+          "upstream": "172.18.0.3:8000"
         },
         {
           "status": 200,
           "instance": "api2",
-          "upstream": "172.18.0.2:8000"
+          "upstream": "172.18.0.3:8000"
         },
         {
           "status": 200,
           "instance": "api2",
-          "upstream": "172.18.0.2:8000"
+          "upstream": "172.18.0.3:8000"
         },
         {
           "status": 200,
           "instance": "api2",
-          "upstream": "172.18.0.2:8000"
+          "upstream": "172.18.0.3:8000"
         }
       ],
       "counts": {
@@ -86,7 +88,128 @@
       }
     }
   },
-  "unit_tests": 22,
+  "assignment": {
+    "profile": "ИСППР 09.03.04",
+    "variant": 5,
+    "okved": "62.03",
+    "activity": "Деятельность по управлению компьютерным оборудованием",
+    "business_process": "Обслуживание управляемой вычислительной инфраструктуры",
+    "topic": "Поддержка планирования профилактического обслуживания узлов",
+    "ethical_aspect": "Ответственность администратора и защита данных",
+    "engineering_calculation": "Расчет доступности сервиса по простоям",
+    "source": {
+      "file": "Варианты_практики_ЦКСС_ИСППР_без_оформления.xlsx",
+      "sheet": "ИСППР 09.03.04",
+      "row": 6,
+      "topic_cell": "E6"
+    }
+  },
+  "unit_tests": 36,
+  "maintenance_plan": {
+    "as_of": "2026-10-01T00:00:00Z",
+    "horizon_end": "2026-10-08T00:00:00Z",
+    "method": "greedy_priority_then_earliest_fit",
+    "priority_rule": "Просрочка → нарушение SLO → критичность → срок → ID узла",
+    "requires_approval": true,
+    "summary": {
+      "total": 3,
+      "counts": {
+        "needs_data": 1,
+        "proposed": 2
+      },
+      "capacity_minutes": 240.0,
+      "allocated_minutes": 150,
+      "utilization_pct": 62.5
+    },
+    "window_usage": [
+      {
+        "window_id": "w1",
+        "capacity_minutes": 120.0,
+        "allocated_minutes": 90
+      },
+      {
+        "window_id": "w2",
+        "capacity_minutes": 120.0,
+        "allocated_minutes": 60
+      }
+    ],
+    "tasks": [
+      {
+        "id": "pm:app-01",
+        "server_id": "app-01",
+        "node_name": "Сервер приложений",
+        "last_service_at": "2026-08-20T22:00:00Z",
+        "due_at": "2026-09-19T22:00:00Z",
+        "duration_minutes": 90,
+        "overdue_at_planning": true,
+        "criticality": 1,
+        "slo_violation": true,
+        "status": "proposed",
+        "rank": 1,
+        "window_id": "w1",
+        "technician_id": "admin-1",
+        "proposed_start": "2026-10-01T22:00:00Z",
+        "proposed_end": "2026-10-01T23:30:00Z",
+        "deadline_missed": true,
+        "requires_approval": true,
+        "reasons": [
+          "Срок профилактики истёк",
+          "Историческая доступность одной из проверок ниже SLO",
+          "Критичность узла по проверкам: 1",
+          "Выбрано самое раннее свободное окно в порядке рекомендованной очереди",
+          "Предлагаемый старт позже регламентного срока; нужно решение администратора"
+        ]
+      },
+      {
+        "id": "pm:db-01",
+        "server_id": "db-01",
+        "node_name": "Сервер данных",
+        "last_service_at": "2026-09-03T22:00:00Z",
+        "due_at": "2026-10-03T22:00:00Z",
+        "duration_minutes": 60,
+        "overdue_at_planning": false,
+        "criticality": 1,
+        "slo_violation": false,
+        "status": "proposed",
+        "rank": 2,
+        "window_id": "w2",
+        "technician_id": "admin-1",
+        "proposed_start": "2026-10-02T22:00:00Z",
+        "proposed_end": "2026-10-02T23:00:00Z",
+        "deadline_missed": false,
+        "requires_approval": true,
+        "reasons": [
+          "Срок профилактики входит в горизонт",
+          "Критичность узла по проверкам: 1",
+          "Выбрано самое раннее свободное окно в порядке рекомендованной очереди"
+        ]
+      },
+      {
+        "id": "pm:backup-01",
+        "server_id": "backup-01",
+        "node_name": "Резервный сервер",
+        "last_service_at": "2026-08-01T22:00:00Z",
+        "due_at": "2026-08-31T22:00:00Z",
+        "duration_minutes": 45,
+        "overdue_at_planning": true,
+        "criticality": 2,
+        "slo_violation": false,
+        "status": "needs_data",
+        "rank": null,
+        "window_id": null,
+        "technician_id": null,
+        "proposed_start": null,
+        "proposed_end": null,
+        "deadline_missed": false,
+        "requires_approval": true,
+        "reasons": [
+          "Срок профилактики истёк",
+          "Критичность узла по проверкам: 2",
+          "Нужно уточнить состояние или полноту телеметрии перед назначением работ"
+        ]
+      }
+    ]
+  },
   "container_environment": {
     "os": "Linux",
     "architecture": "aarch64",
@@ -94,5 +217,5 @@
     "python": "3.12.16"
   },
   "url": "http://127.0.0.1:8088",
-  "finished_at": "2026-11-30T13:01:02.427801+00:00"
+  "finished_at": "2026-12-01T16:03:19.593706+00:00"
 }

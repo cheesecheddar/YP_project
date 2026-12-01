@@ -6,6 +6,10 @@ Python 3.12.14
 Exit code: 0
 
 $ /Users/cheese_makso/.cache/codex-runtimes/codex-primary-runtime/dependencies/python/bin/python -m unittest discover -s tests -v
+План профилактики: предложено=2, загрузка=62.5%
+app-01: proposed, start=2026-10-01T22:00:00Z, duration=90 мин
+db-01: proposed, start=2026-10-02T22:00:00Z, duration=60 мин
+backup-01: needs_data, start=—, duration=45 мин
 api: P2, A=99.79138%, D=90.00 мин
 backup: P2, A=неопределённость, D=0.00 мин
 database: P3, A=99.95370%, D=20.00 мин
@@ -25,14 +29,38 @@ test_storage_idempotent_and_fk (test_monitoring.MonitoringTests.test_storage_ide
 test_timezone_equivalence (test_monitoring.MonitoringTests.test_timezone_equivalence) ... ok
 test_unknown_down_overlap (test_monitoring.MonitoringTests.test_unknown_down_overlap) ... ok
 test_unknown_is_not_uptime (test_monitoring.MonitoringTests.test_unknown_is_not_uptime) ... ok
+test_active_failure_requires_incident_review (test_planning.PlanningTests.test_active_failure_requires_incident_review) ... ok
+test_empty_windows_yield_no_capacity (test_planning.PlanningTests.test_empty_windows_yield_no_capacity) ... ok
+test_exact_window_boundary_is_accepted (test_planning.PlanningTests.test_exact_window_boundary_is_accepted) ... ok
+test_invalid_planning_inputs_are_rejected (test_planning.PlanningTests.test_invalid_planning_inputs_are_rejected) ... ok
+test_job_larger_than_all_windows_is_deferred (test_planning.PlanningTests.test_job_larger_than_all_windows_is_deferred) ... ok
+test_multiple_technicians_can_work_in_parallel (test_planning.PlanningTests.test_multiple_technicians_can_work_in_parallel) ... ok
+test_no_resource_overlaps_or_work_outside_windows (test_planning.PlanningTests.test_no_resource_overlaps_or_work_outside_windows) ... ok
+test_overdue_job_precedes_upcoming_job (test_planning.PlanningTests.test_overdue_job_precedes_upcoming_job) ... ok
+test_planning_does_not_change_input_or_historical_availability (test_planning.PlanningTests.test_planning_does_not_change_input_or_historical_availability) ... ok
+test_planning_rows_are_saved_idempotently_and_restored (test_planning.PlanningTests.test_planning_rows_are_saved_idempotently_and_restored) ... ok
+test_policy_outside_horizon_is_not_allocated (test_planning.PlanningTests.test_policy_outside_horizon_is_not_allocated) ... ok
+test_reference_schedule (test_planning.PlanningTests.test_reference_schedule) ... ok
+test_ties_have_deterministic_order (test_planning.PlanningTests.test_ties_have_deterministic_order) ... ok
+test_uncertain_node_is_not_scheduled (test_planning.PlanningTests.test_uncertain_node_is_not_scheduled) ... ok
+test_api_preserves_calculation_and_identifies_replica (test_web.WebTests.test_api_preserves_calculation_and_identifies_replica) ... ok
+test_dashboard_contains_real_results (test_web.WebTests.test_dashboard_contains_real_results) ... ok
+test_head_has_correct_length_without_body (test_web.WebTests.test_head_has_correct_length_without_body) ... ok
+test_health_is_json_and_not_cached (test_web.WebTests.test_health_is_json_and_not_cached) ... ok
+test_other_paths_do_not_expose_files (test_web.WebTests.test_other_paths_do_not_expose_files) ... ok
+test_startup_saves_a_snapshot_in_an_isolated_directory (test_web.WebTests.test_startup_saves_a_snapshot_in_an_isolated_directory) ... ok
 
 ----------------------------------------------------------------------
-Ran 16 tests in 0.017s
+Ran 36 tests in 0.040s
 
 OK
 Exit code: 0
 
 $ /Users/cheese_makso/.cache/codex-runtimes/codex-primary-runtime/dependencies/python/bin/python -m monitoring --input data/demo.json
+План профилактики: предложено=2, загрузка=62.5%
+app-01: proposed, start=2026-10-01T22:00:00Z, duration=90 мин
+db-01: proposed, start=2026-10-02T22:00:00Z, duration=60 мин
+backup-01: needs_data, start=—, duration=45 мин
 api: P2, A=99.79138%, D=90.00 мин
 backup: P2, A=неопределённость, D=0.00 мин
 database: P3, A=99.95370%, D=20.00 мин

@@ -1,0 +1,4 @@
+$ docker compose -f compose.yaml run --rm -T --no-deps analyzer pwd
+/app
+$ docker compose -f compose.yaml run --rm -T --no-deps analyzer ls -1 data
+demo.json

@@ -53,57 +53,56 @@ class Canvas:
 
 
 def bpmn(name,proposed=False):
-    c=Canvas(1500,1300)
-    lanes=[('Сервис мониторинга' if proposed else 'Дежурный администратор',0,800),('Ответственный специалист',800,700)]
-    for title,x,w in lanes:
-        c.rect(x+5,5,w-10,1290,width=2);c.text(x+w/2,42,title,27);c.line([(x+5,80),(x+w-5,80)],width=2)
+    c=Canvas(1500,1400)
+    lanes=[('Администратор планирования',0,800),('Ответственный за узлы',800,700)]
+    for title,x,width in lanes:
+        c.rect(x+5,5,width-10,1390,width=2);c.text(x+width/2,42,title,27);c.line([(x+5,80),(x+width-5,80)],width=2)
     nodes={};flows=[]
     def event(id,x,y,label,end=False):
-        c.circle(x,y,25,end);c.text(x if end else x+220,y+52 if end else y,label,24);nodes[id]=('endEvent' if end else 'startEvent',label,(x-25,y-25,50,50))
+        c.circle(x,y,24,end);c.text(x+210 if not end else x,y if not end else y+45,label,23)
+        nodes[id]=('endEvent' if end else 'startEvent',label,(x-24,y-24,48,48))
     def task(id,x,y,label,service=False):
-        c.rect(x-220,y-48,440,96,fill='#f4f4f4');c.text(x,y,label,27);nodes[id]=('serviceTask' if service else 'task',label.replace('\n',' '),(x-220,y-48,440,96))
-        if service:c.gear(x-200,y-29)
-    def gate(id,x,y,label):
-        c.diamond(x,y);c.text(x-185,y,'Есть\nотклонение?',24);nodes[id]=('exclusiveGateway',label,(x-35,y-35,70,70))
+        c.rect(x-220,y-45,440,90,fill='#f4f4f4');c.text(x,y,label,25)
+        nodes[id]=('serviceTask' if service else 'task',label.replace('\n',' '),(x-220,y-45,440,90))
+        if service:c.gear(x-200,y-27)
     def flow(a,b,pts,label=''):
         c.line(pts,arrow=True);flows.append((a,b,label,pts))
-        if label:
-            if pts[0][1]==pts[1][1]:c.text((pts[0][0]+pts[1][0])/2,pts[0][1]-30,label,24)
-            else:c.text(pts[0][0]+65,(pts[0][1]+pts[1][1])/2,label,24)
-    event('start',360,135,'Поступили данные' if proposed else 'Начало проверки')
-    task('collect',360,280,'Проверить и нормализовать\nснимок событий' if proposed else 'Открыть журналы\nи проверить серверы',proposed)
-    task('analyze',360,435,'Объединить интервалы\nи рассчитать доступность' if proposed else 'Сопоставить записи\nи вычислить простой',proposed)
-    gate('decision',360,590,'Есть отклонение?')
-    task('report',360,1010,'Сохранить JSON, БД\nи сводный отчёт' if proposed else 'Записать результат\nв общую таблицу',proposed)
-    event('end',360,1190,'Отчёт готов',True)
-    task('register',1135,590,'Проверить обоснование\nи подтвердить приоритет' if proposed else 'Получить сообщение\nи уточнить инцидент')
-    task('repair',1135,780,'Диагностировать\nи устранить причину')
-    task('verify',1135,1010,'Проверить восстановление\nи дополнить журнал')
-    flow('start','collect',[(360,160),(360,232)])
-    flow('collect','analyze',[(360,328),(360,387)])
-    flow('analyze','decision',[(360,483),(360,555)])
-    flow('decision','report',[(360,625),(360,962)],'Нет')
-    flow('decision','register',[(395,590),(915,590)],'Да')
-    flow('register','repair',[(1135,638),(1135,732)])
-    flow('repair','verify',[(1135,828),(1135,962)])
-    flow('verify','report',[(915,1010),(580,1010)])
-    flow('report','end',[(360,1058),(360,1165)])
+        if label:c.text((pts[0][0]+pts[1][0])/2+45,(pts[0][1]+pts[1][1])/2-25,label,23)
+    event('start',350,125,'Получен снимок' if proposed else 'Начало планирования')
+    task('collect',350,270,'Проверить вход и рассчитать\nисторическую доступность' if proposed else 'Собрать регламенты, сроки\nи сведения об узлах',proposed)
+    task('analyze',350,430,'Ранжировать работы\nи подобрать окна' if proposed else 'Сопоставить сроки\nи выбрать работы',proposed)
+    c.diamond(350,600);c.text(165,600,'Нужны\nуточнения?',23);nodes['decision']=('exclusiveGateway','Нужны уточнения?',(315,565,70,70))
+    task('clarify',1120,600,'Уточнить состояние узлов\nи параметры работ')
+    task('resource',1120,800,'Уточнить окна\nи доступность исполнителей')
+    task('prepare',350,800,'Показать проект плана\nи причины рекомендаций' if proposed else 'Составить график\nв общей таблице',proposed)
+    task('approve',350,1000,'Проверить и согласовать\nпредлагаемые работы')
+    task('save',350,1170,'Сохранить предложения\nи обоснования' if proposed else 'Зафиксировать\nсогласованный график',proposed)
+    event('end',350,1330,'Проект плана рассмотрен',True)
+    flow('start','collect',[(350,149),(350,225)])
+    flow('collect','analyze',[(350,315),(350,385)])
+    flow('analyze','decision',[(350,475),(350,565)])
+    flow('decision','prepare',[(350,635),(350,755)],'Нет')
+    flow('decision','clarify',[(385,600),(900,600)],'Да')
+    flow('clarify','resource',[(1120,645),(1120,755)])
+    flow('resource','analyze',[(1340,800),(1440,800),(1440,430),(570,430)])
+    flow('prepare','approve',[(350,845),(350,955)])
+    flow('approve','save',[(350,1045),(350,1125)])
+    flow('save','end',[(350,1215),(350,1306)])
     c.save(name)
     ns='http://www.omg.org/spec/BPMN/20100524/MODEL';di='http://www.omg.org/spec/BPMN/20100524/DI';dc='http://www.omg.org/spec/DD/20100524/DC';ddi='http://www.omg.org/spec/DD/20100524/DI'
     for p,u in [('bpmn',ns),('bpmndi',di),('dc',dc),('di',ddi)]:E.register_namespace(p,u)
-    root=E.Element('{'+ns+'}definitions',id=name,targetNamespace='https://example.invalid/fleet')
-    process=E.SubElement(root,'{'+ns+'}process',id='process',isExecutable='false')
-    lane_set=E.SubElement(process,'{'+ns+'}laneSet',id='lanes')
-    for index,(label,x,w) in enumerate(lanes):
+    root=E.Element('{'+ns+'}definitions',id=name,targetNamespace='https://example.invalid/preventive-maintenance')
+    process=E.SubElement(root,'{'+ns+'}process',id='process',isExecutable='false');lane_set=E.SubElement(process,'{'+ns+'}laneSet',id='lanes')
+    for index,(label,x,width) in enumerate(lanes):
         lane=E.SubElement(lane_set,'{'+ns+'}lane',id='lane'+str(index),name=label)
         for id,(_,_,(nx,ny,nw,nh)) in nodes.items():
             if (nx<800)==(index==0):E.SubElement(lane,'{'+ns+'}flowNodeRef').text=id
     for id,(kind,label,box) in nodes.items():E.SubElement(process,'{'+ns+'}'+kind,id=id,name=label)
     diagram=E.SubElement(root,'{'+di+'}BPMNDiagram',id='diagram');plane=E.SubElement(diagram,'{'+di+'}BPMNPlane',id='plane',bpmnElement='process')
-    for i,(_,x,w) in enumerate(lanes):
-        shape=E.SubElement(plane,'{'+di+'}BPMNShape',id='lane_di'+str(i),bpmnElement='lane'+str(i),isHorizontal='false');E.SubElement(shape,'{'+dc+'}Bounds',x=str(x),y='0',width=str(w),height='1300')
-    for id,(_,_,(x,y,w,h)) in nodes.items():
-        shape=E.SubElement(plane,'{'+di+'}BPMNShape',id=id+'_di',bpmnElement=id);E.SubElement(shape,'{'+dc+'}Bounds',x=str(x),y=str(y),width=str(w),height=str(h))
+    for i,(_,x,width) in enumerate(lanes):
+        shape=E.SubElement(plane,'{'+di+'}BPMNShape',id='lane_di'+str(i),bpmnElement='lane'+str(i),isHorizontal='false');E.SubElement(shape,'{'+dc+'}Bounds',x=str(x),y='0',width=str(width),height='1400')
+    for id,(_,_,(x,y,width,height)) in nodes.items():
+        shape=E.SubElement(plane,'{'+di+'}BPMNShape',id=id+'_di',bpmnElement=id);E.SubElement(shape,'{'+dc+'}Bounds',x=str(x),y=str(y),width=str(width),height=str(height))
     for i,(a,b,label,pts) in enumerate(flows):
         id='flow'+str(i);E.SubElement(process,'{'+ns+'}sequenceFlow',id=id,sourceRef=a,targetRef=b,name=label)
         edge=E.SubElement(plane,'{'+di+'}BPMNEdge',id=id+'_di',bpmnElement=id)
@@ -112,46 +111,53 @@ def bpmn(name,proposed=False):
 
 
 def er():
-    c=Canvas(1600,1150)
-    boxes=[('server',70,70,410,200,'PK id\nname\nzone'),('service_check',590,70,430,265,'PK id\nFK server_id → server.id\nname, criticality, slo'),('observation',1110,465,440,265,'PK id\nFK check_id → service_check.id\nat, status\ncpu_pct, memory_pct'),('interval',70,465,440,265,'PK id\nFK check_id → service_check.id\nkind, start_at, end_at'),('result',590,800,430,200,'PK FK check_id\npayload'),('run',1110,840,440,230,'PK id\nstart_at, end_at\nsource_json')]
-    for title,x,y,w,h,body in boxes:
-        c.rect(x,y,w,h);c.text(x+w/2,y+35,title,30);c.line([(x,y+65),(x+w,y+65)]);c.text(x+w/2,y+65+(h-65)/2,body,24)
-    c.line([(480,170),(590,170)],arrow=True);c.text(535,135,'1 : N',24)
-    c.line([(670,335),(670,395),(290,395),(290,465)],arrow=True);c.text(500,365,'1 : N',24)
-    c.line([(950,335),(950,395),(1330,395),(1330,465)],arrow=True);c.text(1150,365,'1 : N',24)
-    c.line([(805,335),(805,800)],arrow=True);c.text(865,670,'1 : 0..1',24)
-    c.text(810,1080,'Один файл БД — один снимок периода. run хранит исходный JSON для повторного расчёта.',24)
+    c=Canvas(1800,1130)
+    boxes=[('server',60,60,430,210,'PK id\nname, zone'),
+           ('maintenance_policy',650,60,600,255,'PK FK server_id → server.id\nlast_service_at\ninterval_days, duration_minutes'),
+           ('maintenance_task',650,550,600,365,'PK id; FK server_id → server.id\ndue_at, duration_minutes, rank, status\nFK window_id → planning_window.id\nFK technician_id → technician.id\nproposed_start, proposed_end\nrequires_approval, reasons_json'),
+           ('planning_window',60,550,440,230,'PK id\nstart_at, end_at'),
+           ('technician',1370,550,360,195,'PK id')]
+    for title,x,y,width,height,content in boxes:
+        c.rect(x,y,width,height);c.text(x+width/2,y+35,title,29);c.line([(x,y+65),(x+width,y+65)]);c.text(x+width/2,y+65+(height-65)/2,content,23)
+    c.line([(490,165),(650,165)],arrow=True);c.text(568,125,'1 : 0..1',22)
+    c.line([(275,270),(275,420),(950,420),(950,550)],arrow=True);c.text(610,385,'1 : N',24)
+    c.line([(500,665),(650,665)],arrow=True);c.text(575,625,'1 : N',23)
+    c.line([(1370,650),(1250,650)],arrow=True);c.text(1310,610,'1 : N',23)
+    c.text(930,1010,'У предложения до назначения window_id и technician_id могут быть NULL.',25)
+    c.text(930,1070,'История проверок и таблицы снимка используются как вход для расчёта доступности.',24)
     c.save('er')
 
 
 def dfd():
     c=Canvas(1500,1100)
-    for x,y,w,h,label in [(40,70,450,130,'Источник учебных событий\nJSON снимок'),(1010,70,450,130,'Администратор\nпроверяет вывод'),(520,400,460,180,'1 Анализ состояния\nи доступности'),(50,800,430,150,'D1 Реестр и интервалы\nSQLite'),(1010,800,450,150,'D2 Отчёты\nJSON и HTML')]:
-        c.rect(x,y,w,h,fill='#f5f5f5' if x==520 else 'white');c.text(x+w/2,y+h/2,label,29)
-    c.line([(265,200),(265,340),(750,340),(750,400)],arrow=True);c.text(550,275,'события, SLO, ресурсы',24)
-    c.line([(1235,200),(1235,335),(980,335),(980,435)],arrow=True);c.text(1050,275,'правила и окна работ',24)
-    c.line([(600,580),(600,690),(265,690),(265,800)],arrow=True);c.text(365,650,'согласованный снимок',24)
-    c.line([(900,580),(900,690),(1235,690),(1235,800)],arrow=True);c.text(1130,650,'оценки и обоснования',24)
-    c.line([(1460,870),(1480,870),(1480,135),(1460,135)],arrow=True);c.text(750,1035,'Администратор читает отчёт и принимает решение',24)
+    boxes=[(40,70,450,150,'Источник истории узлов\nJSON: проверки и интервалы'),(1010,70,450,150,'Администратор\nрегламенты, окна, исполнители'),
+           (500,410,500,180,'1 Поддержать планирование\nпрофилактики'),(50,800,430,150,'D1 SQLite\nузлы, политики и история'),(1010,800,450,150,'D2 Предложения плана\nSQLite, JSON, HTML')]
+    for x,y,width,height,label in boxes:c.rect(x,y,width,height,fill='#f4f4f4' if x==500 else 'white');c.text(x+width/2,y+height/2,label,26)
+    c.line([(265,220),(265,330),(650,330),(650,410)],arrow=True);c.text(500,285,'история и состояние узлов',23)
+    c.line([(1235,220),(1235,335),(860,335),(860,410)],arrow=True);c.text(1060,285,'правила и ограничения',23)
+    c.line([(600,590),(600,680),(265,680),(265,800)],arrow=True);c.text(340,645,'согласованный снимок',23)
+    c.line([(900,590),(900,680),(1235,680),(1235,800)],arrow=True);c.text(1130,645,'окна, очередь и причины',23)
+    c.line([(1460,875),(1480,875),(1480,145),(1460,145)],arrow=True)
+    c.text(750,1035,'Администратор рассматривает предложения; выполнение работ остаётся вне компонента.',24)
     c.save('dfd')
 
 
 def architecture():
-    c=Canvas(1500,1230)
-    c.text(750,40,'ПРОВЕРЕНО ЛОКАЛЬНО',30)
-    for x,y,w,h,label in [(35,100,390,130,'data/demo.json\n3 сервера и 3 проверки'),(550,100,400,130,'Python анализатор\nпроверки и расчёт'),(1080,100,385,130,'SQLite + JSON + HTML\nснимок результатов')]:c.rect(x,y,w,h);c.text(x+w/2,y+h/2,label,25)
-    c.line([(425,165),(550,165)],arrow=True);c.line([(950,165),(1080,165)],arrow=True)
-    c.line([(30,285),(1470,285)],width=2);c.text(750,335,'ПРОЕКТ РАЗВИТИЯ ДЛЯ LINUX',30)
-    boxes=[(40,410,400,140,'Узлы инфраструктуры\nnode exporter / проверки'),(550,410,400,140,'Prometheus\nсбор метрик'),(1060,410,400,140,'Alertmanager\nуведомления'),(550,690,400,140,'Адаптер событий\nJSON контракт анализатора'),(40,970,400,140,'PostgreSQL\nдолговременный учёт'),(550,970,400,140,'Анализатор по таймеру\nsystemd или контейнер'),(1060,970,400,140,'Статический отчёт\nвнутренняя публикация')]
-    for x,y,w,h,label in boxes:c.rect(x,y,w,h,fill='#f4f4f4');c.text(x+w/2,y+h/2,label,25)
-    c.line([(440,480),(550,480)],arrow=True);c.line([(950,480),(1060,480)],arrow=True)
-    c.line([(750,550),(750,690)],arrow=True);c.text(915,620,'API / экспорт событий',22)
-    c.line([(750,830),(750,970)],arrow=True)
-    c.line([(550,1040),(440,1040)],arrow=True);c.line([(950,1040),(1060,1040)],arrow=True)
-    c.text(750,1185,'Адаптер, PostgreSQL интеграция, сбор метрик и публикация — последующие работы',24)
+    c=Canvas(1500,1040)
+    boxes=[(40,70,400,170,'JSON: история узлов,\nрегламенты, окна и ресурсы'),(550,70,400,170,'core.py\nрасчёт доступности'),
+           (1060,70,400,210,'planning.py\nочередь и подбор окон\nс обоснованиями'),(1060,500,400,150,'storage.py / SQLite\nполитики и предложения'),
+           (550,500,400,180,'CLI / HTTP / HTML\nпроект плана и причины'),(40,500,400,180,'Администратор\nпроверяет и согласовывает')]
+    for x,y,width,height,label in boxes:c.rect(x,y,width,height,fill='white');c.text(x+width/2,y+height/2,label,25)
+    c.line([(440,155),(550,155)],arrow=True);c.line([(950,155),(1060,155)],arrow=True)
+    c.line([(1260,280),(1260,500)],arrow=True);c.text(1350,390,'хранение',22)
+    c.line([(1160,280),(1160,380),(750,380),(750,500)],arrow=True);c.text(870,345,'рекомендации и ограничения',23)
+    c.line([(550,590),(440,590)],arrow=True)
+    c.rect(550,820,910,130,fill='#f4f4f4');c.text(1005,885,'Проверенный Docker-стенд: два HTTP-экземпляра и Nginx\nAnsible формирует конфигурацию балансировщика',25)
+    c.line([(750,820),(750,680)],arrow=True)
+    c.text(750,1005,'Утверждение и выполнение профилактических работ не автоматизированы.',25)
     c.save('architecture')
 
 
 if __name__=='__main__':
     bpmn('bpmn_as_is');bpmn('bpmn_to_be',True);er();dfd();architecture()
-    print('Созданы пять схем PNG, SVG и две модели BPMN 2.0')
+    print('Созданы пять схем ИСППР и две редактируемые модели BPMN 2.0')

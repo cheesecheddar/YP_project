@@ -27,3 +27,11 @@ SELECT id,slo FROM service_check WHERE id='database';
 
 PRAGMA integrity_check;
 [('ok',)]
+
+SELECT t.server_id, t.status, t.duration_minutes, t.proposed_start, t.technician_id
+FROM maintenance_task AS t
+ORDER BY t.rank IS NULL, t.rank, t.server_id;
+[('app-01', 'proposed', 90, '2026-10-01T22:00:00Z', 'admin-1'), ('db-01', 'proposed', 60, '2026-10-02T22:00:00Z', 'admin-1'), ('backup-01', 'needs_data', 45, None, None)]
+
+SELECT status, COUNT(*) AS tasks FROM maintenance_task GROUP BY status ORDER BY status;
+[('needs_data', 1), ('proposed', 2)]

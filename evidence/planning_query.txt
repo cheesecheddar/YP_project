@@ -1,0 +1,22 @@
+SELECT server_id, status, proposed_start, technician_id
+FROM maintenance_task ORDER BY rank IS NULL, rank;
+[
+  [
+    "app-01",
+    "proposed",
+    "2026-10-01T22:00:00Z",
+    "admin-1"
+  ],
+  [
+    "db-01",
+    "proposed",
+    "2026-10-02T22:00:00Z",
+    "admin-1"
+  ],
+  [
+    "backup-01",
+    "needs_data",
+    null,
+    null
+  ]
+]

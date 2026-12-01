@@ -31,6 +31,7 @@ def main():
         "passed": False,
         "checks": {},
         "phases": {},
+        "assignment": json.loads((ROOT / "variant.json").read_text(encoding="utf-8")),
     }
     log = (EVIDENCE / "docker_practice.log").open("w", encoding="utf-8")
     stand_started = False
@@ -103,15 +104,28 @@ def main():
         expected_report = json.loads(report_output)
         (EVIDENCE / "docker_report.json").write_text(json.dumps(expected_report, ensure_ascii=False, indent=2), encoding="utf-8")
         sys.path.insert(0, str(ROOT))
-        from monitoring.core import analyze
-        native_report = analyze(json.loads((ROOT / "data/demo.json").read_text(encoding="utf-8")))
+        from monitoring.application import build_report
+        native_report = build_report(json.loads((ROOT / "data/demo.json").read_text(encoding="utf-8")))
         ensure(expected_report == native_report, "Container and native calculations differ")
         summary["checks"]["docker_analyzer"] = True
+        maintenance_plan = expected_report.get("maintenance_plan")
+        ensure(maintenance_plan is not None, "Missing preventive-maintenance plan for the ИСППР variant")
+        ensure(maintenance_plan["summary"]["counts"] == {"needs_data": 1, "proposed": 2}, "Unexpected reference maintenance decisions")
+        ensure(maintenance_plan["summary"]["allocated_minutes"] == 150, "Unexpected allocated work duration")
+        summary["checks"]["maintenance_planning"] = True
+        summary["maintenance_plan"] = maintenance_plan
         environment = run(BASE + ["run", "--rm", "-T", "--no-deps", "analyzer", "python", "-c",
             "import json,os,platform; print(json.dumps(dict(os=platform.system(),architecture=platform.machine(),uid=os.getuid(),python=platform.python_version())))"])
         environment = json.loads(environment)
         ensure(environment["os"] == "Linux" and environment["uid"] == 10001, "Expected Linux and a non-root user")
         summary["container_environment"] = environment
+        linux_commands = []
+        for suffix in [["pwd"], ["ls", "-1", "data"]]:
+            command = BASE + ["run", "--rm", "-T", "--no-deps", "analyzer"] + suffix
+            output = run(command)
+            linux_commands.append("$ " + shlex.join(command) + "\n" + output.rstrip())
+        (EVIDENCE / "linux_practice.txt").write_text("\n".join(linux_commands)+"\n", encoding="utf-8")
+        summary["checks"]["linux_commands"] = True
 
         # Generate the real Nginx configuration using Ansible in a Linux container.
         run(["docker", "build", "-f", "deploy/loadbalancing/Dockerfile.ansible", "-t", "fleet-monitor-ansible:practice", "."])

@@ -10,3 +10,7 @@ SELECT id,slo FROM service_check WHERE id='database';
 ROLLBACK;
 SELECT id,slo FROM service_check WHERE id='database';
 PRAGMA integrity_check;
+SELECT t.server_id, t.status, t.duration_minutes, t.proposed_start, t.technician_id
+FROM maintenance_task AS t
+ORDER BY t.rank IS NULL, t.rank, t.server_id;
+SELECT status, COUNT(*) AS tasks FROM maintenance_task GROUP BY status ORDER BY status;
